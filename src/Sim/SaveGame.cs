@@ -41,6 +41,8 @@ public sealed record VoyageSave
     public double WindFrom { get; init; }
     public double WindSpeed { get; init; }
     public ulong SeaSeed { get; init; }
+    /// <summary>Boxes lost overboard this voyage (they're already gone from the cargo plan; this is the tally).</summary>
+    public int ContainersLost { get; init; }
 }
 
 public static class SaveSerializer

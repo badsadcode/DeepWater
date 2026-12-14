@@ -56,8 +56,8 @@ public static class BowSea
 /// flow that the difference in water level accelerates and friction slows. The deck's tilt in the
 /// gravity frame is part of the level, so water runs aft when the bow lifts and to leeward on a roll.
 ///
-/// Cells are deck (water can sit there), solid (hatch covers with stacks on them, windlasses, the
-/// breakwater) or sea (outside the hull). A sea cell's <see cref="SeaLevel"/> is the sea surface against
+/// Cells are deck (water can sit there; a raised <see cref="Bed"/> makes a wall it can top, like the
+/// breakwater), solid (hatch covers with stacks on them, windlasses) or sea (outside the hull). A sea cell's <see cref="SeaLevel"/> is the sea surface against
 /// the hull there, relative to the deck, set by the caller each step. Between deck and sea is a
 /// <see cref="Sill"/>: water only crosses above it, at the rate a weir allows. Freeing ports let water
 /// out at deck level whenever the sea outside is lower.
@@ -69,7 +69,7 @@ public sealed class DeckWater
     public enum CellKind : byte { Deck, Solid, Sea }
 
     private const double MaxSubstep = 0.025;
-    private const double Damping = 0.6;          // 1/s: friction on the deck plating
+    private const double Damping = 0.15;         // 1/s: friction on the deck plating
     private const double WeirCoefficient = 1.7;  // q = C·H^1.5 m³/s per metre of edge (broad-crested weir)
     private const double PortCoefficient = 1.0;  // freeing ports: big holes at deck level, as good as a weir
     private const double DryDepth = 0.004;       // thinner than this runs off through the scuppers
@@ -81,9 +81,17 @@ public sealed class DeckWater
     public double[] Sill { get; }      // sea cells: height of bulwark / toe plate between them and the deck
     public double[] SeaLevel { get; }  // sea cells: sea surface relative to the adjacent deck (caller sets)
     public double[] Depth { get; }
+    public double[] Bed { get; }       // deck cells: the floor above the deck (a breakwater is a 3 m ridge water can top)
     public double[] Speed { get; }     // m/s, for foam
     public double[] FlowX { get; }     // m/s along the grid's x (for pushing people about)
     public double[] FlowY { get; }
+
+    /// <summary>
+    /// The sea's velocity relative to the deck along the grid's x and y, m/s (set by the caller).
+    /// A ship making way meets the water at her own speed: what comes over the bow keeps running aft.
+    /// </summary>
+    public double SeaVelocityX { get; set; }
+    public double SeaVelocityY { get; set; }
 
     /// <summary>Total water taken aboard over the sea's sills, and lost back over them or through ports, m³.</summary>
     public double Shipped { get; private set; }
@@ -95,6 +103,7 @@ public sealed class DeckWater
     // Outflow from each cell to its 4 neighbours (+x, -x, +y, -y), m³/s.
     private readonly double[] _flux;
     private readonly double[] _head;
+    private readonly double[] _prevFlux;
     private static readonly (int Dx, int Dy)[] Dirs = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
     public DeckWater(int width, int height, double cell)
@@ -107,11 +116,13 @@ public sealed class DeckWater
         Sill = new double[n];
         SeaLevel = new double[n];
         Depth = new double[n];
+        Bed = new double[n];
         Speed = new double[n];
         FlowX = new double[n];
         FlowY = new double[n];
         _flux = new double[n * 4];
         _head = new double[n];
+        _prevFlux = new double[n * 4];
         Array.Fill(SeaLevel, -100);
     }
 
@@ -152,6 +163,7 @@ public sealed class DeckWater
     {
         Array.Clear(Depth);
         Array.Clear(_flux);
+        Array.Clear(_prevFlux);
         Array.Clear(Speed);
         Array.Clear(FlowX);
         Array.Clear(FlowY);
@@ -173,6 +185,38 @@ public sealed class DeckWater
     private double Rise(int i, int j, double slopeX, double slopeY) =>
         ((i + 0.5) * slopeX + (j + 0.5) * slopeY) * Cell;
 
+    private const double MaxCarrySpeed = 20;
+
+    /// <summary>
+    /// Momentum carried along a deck link (m³/s²): what flows in from upstream in the same direction
+    /// less what this link carries on. Plain "virtual pipes" water has no inertia beyond one link, so a
+    /// sheet of green water just spreads under gravity; this upwind term lets it keep running, pile up
+    /// against what it hits, and (at a breakwater) go over the top. Water arriving over the bulwark
+    /// brings the sea's own velocity relative to the deck.
+    /// </summary>
+    private double Carried(int i, int j, int d)
+    {
+        int c = Index(i, j);
+        double f = _prevFlux[c * 4 + d];
+        double carried = f * Velocity(f, Depth[c]);
+        int ui = i - Dirs[d].Dx, uj = j - Dirs[d].Dy;
+        if (ui >= 0 && uj >= 0 && ui < Width && uj < Height)
+        {
+            int u = Index(ui, uj);
+            double fu = _prevFlux[u * 4 + d];
+            double uu = Kind[u] switch
+            {
+                CellKind.Deck => Velocity(fu, Depth[u]),
+                CellKind.Sea => Math.Max(0, SeaVelocityX * Dirs[d].Dx + SeaVelocityY * Dirs[d].Dy),
+                _ => 0,
+            };
+            carried -= fu * uu;
+        }
+        return -carried / Cell;
+    }
+
+    private double Velocity(double flux, double depth) => Math.Min(MaxCarrySpeed, flux / (Math.Max(0.05, depth) * Cell));
+
     private void Substep(double h, double slopeX, double slopeY)
     {
         double g = SeaFrame.Gravity, area = Cell * Cell, damp = Math.Exp(-Damping * h);
@@ -184,13 +228,16 @@ public sealed class DeckWater
                 int c = Index(i, j);
                 _head[c] = Kind[c] switch
                 {
-                    CellKind.Deck => Depth[c] + Rise(i, j, slopeX, slopeY),
+                    CellKind.Deck => Bed[c] + Depth[c] + Rise(i, j, slopeX, slopeY),
                     CellKind.Sea => SeaLevel[c] + Rise(i, j, slopeX, slopeY),
                     _ => 0,
                 };
             }
 
-        // Accelerate each link's flow by the level difference across it.
+        Array.Copy(_flux, _prevFlux, _flux.Length);
+
+        // Accelerate each link's flow by the level difference across it, and by the momentum the water
+        // already moving that way brings with it.
         for (int j = 0; j < Height; j++)
             for (int i = 0; i < Width; i++)
             {
@@ -207,7 +254,7 @@ public sealed class DeckWater
 
                     if (Kind[c] == CellKind.Deck && kn == CellKind.Deck)
                     {
-                        _flux[f] = Math.Max(0, _flux[f] * damp + h * g * Cell * (_head[c] - _head[n]));
+                        _flux[f] = Math.Max(0, _flux[f] * damp + h * g * Cell * (_head[c] - _head[n]) + h * Carried(i, j, d));
                         continue;
                     }
                     // Over the bulwark, either way: only the water above the sill counts, at weir rate.

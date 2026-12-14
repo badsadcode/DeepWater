@@ -67,7 +67,8 @@ Consequences to keep in mind:
 6. `TrafficSim.Step` moves the other ships; `WatchTraffic` raises CPA alarms.
 7. `StepSpray`: bow slams (`BowSpray`, sim time), spray in flight towards the bridge, spume, the water
    landing on the windows, and the wipers (`Wipers`, real time, so they don't go cartoon-fast at ×60).
-8. `StepGreenWater`: the sea against the forecastle and the deck-water grid (see "Weather on screen").
+8. `StepGreenWater`: `ForedeckSea.Step`, the sea against the forecastle, the deck-water grid and the
+   lashings of the stacks it reaches (see "Weather on screen"). Lost boxes leave the `CargoPlan` here.
 
 Anything that needs the player's attention calls `Clock.DropToNormal(reason)`. Today: taking the
 helm, arriving at a skip time, a new ship coming inside 1 nm CPA within 12 minutes, and visibility
@@ -180,7 +181,10 @@ maps, are point-sampled, and are mapped triplanar in object space, so the greybo
   `ShipController.GlassWetness` beads up within seconds of rain; spume and spray add `WindowSalt`.
   Each drop is drawn as a tiny lens: a dark rim and a glint. Without that, drops against a bright sky
   vanish at 360 lines.
-- **Green water** (`BowSea`, `DeckWater` in Sim; `ShipLayout.ForedeckWater`, `DeckWaterView` in Game):
+- **Green water** (`BowSea`, `DeckWater`, `Foredeck`, `ForedeckSea` in Sim; `DeckWaterView` in Game).
+  The foredeck's geometry (hull outline, stack positions, bulwark, breakwater, the grid) lives in
+  `Sim.Foredeck`, and `ShipLayout` hands out float copies of it. That's so the whole chain, from the sea
+  to the boxes, runs in xUnit on exactly the deck the game draws:
   - *When*: `BowSea.LevelAboveDeck` gives the sea against the hull at a deck-edge point, relative to the
     deck: wave height × dynamic swell-up (up to ~1.4 at the stem at sea speed) + the stem wave
     (0.6·U²/2g, fading over 25 m aft) − where the deck is (heave, pitch and roll, static sinkage and trim
@@ -188,12 +192,18 @@ maps, are point-sampled, and are mapped triplanar in object space, so the greybo
     at 17 kn, about 48 an hour in a storm (force 10) at 17 kn, and none in that same storm at 8 kn.
     Storm is a weather kind that only grows out of a gale.
   - *Where it goes*: `DeckWater` is a shallow-water "virtual pipes" grid, 1 m cells over the foredeck
-    (50 × 52). Cells are deck, solid (hatch covers with boxes, windlasses, the breakwater) or sea. Sea
+    (50 × 52). Cells are deck, solid (hatch covers with boxes, windlasses) or sea. The breakwater is
+    deck with a raised 3 m `Bed`: a ridge a big enough sea piles up behind and pours over. Sea
     cells along the hull get their level from `BowSea` each frame. Water crosses the bulwark (1.3 m
     on the forecastle, a 0.15 m toe plate under the open rails aft of it) at weir rate, and freeing
     ports drain at deck level when the sea is lower. The deck's tilt in the gravity frame is part of
     each cell's level, so pitch and roll move the water. It sub-steps at 25 ms, runs only at ×5 or less,
     and doesn't run at all while the deck is dry and the sea is half a metre or more below the top of the bulwark.
+    Plain virtual pipes have no inertia beyond one link, so a green sea would just spread under gravity.
+    An upwind momentum term carries flow along. Water that comes over the bulwark brings the sea's speed
+    relative to the deck (the ship's speed, running aft), so it keeps going, piles up against what it
+    hits, and can top the breakwater. Deck friction is 0.15/s. That's still several times what a steel
+    deck gives, but no longer the 0.6/s that let the grid stay stable without the momentum term.
   - *On screen*: a grid mesh whose vertex shader (`deck_water.gdshader`) lifts each vertex by its
     cell's depth from a float texture, with sea cells overtopping the bulwark lifted to the sea's level,
     so a sheet of water pours in. The overtopping height is spread two cells outward so the hull's diagonal
@@ -202,6 +212,31 @@ maps, are point-sampled, and are mapped triplanar in object space, so the greybo
     The player is dragged by knee-deep water and knocked off their feet by a deep, fast one. Deck crew
     go inside from force 8. Each green sea also throws a spray burst, a hull thud, and a roar of water
     whose loudness depends on how far you are from the bow.
+- **Lashings and lost containers** (`Lashings` in Sim; `LostContainersView`, `ShipBuilder.LeanStack` in Game):
+  - *Who's exposed*: `Foredeck.ExposedFaces` finds the deck cells along each stack's open faces: the
+    walkway outboard of the outer rows, and the gap ahead of a bay. Bays 0 and 1 are on the grid.
+  - *Load*: water running into a face piles up against it. By the momentum balance for a bore
+    reflecting off a wall, it rises to R with ρgR²/2 = ρgh²/2 + ρhv². Only what's above the 1.5 m
+    hatch cover pushes on the boxes, at ρg(R − 1.5)²/2 per metre of face. A film under 5 cm counts for
+    nothing, however fast it runs.
+  - *Wear*: above `Lashings.Rating` (15 kN, less as the ship rolls and the stack leans on its gear),
+    every second wears the lashings in proportion to the overload. At 0.45 they're working: there's a
+    bosun's warning, time compression drops, and the stack racks visibly. At 1 the stack goes. The whole
+    deck stack falls overboard, and the stack inboard of it takes a knock (+0.35 wear). The rating is
+    a game number, tuned against this model rather than taken from a lashing manual. `LashingTests`
+    holds the result: an hour of a storm on the nose at 17 kn loses boxes (four, as of writing), while
+    the same storm at 8 kn and a gale at 17 kn lose none.
+  - *On screen*: lost boxes are removed from the `CargoPlan`, which persists. Hydrostatics are
+    re-evaluated, and the deck cargo is rebuilt. Each box becomes a `LostContainersView` drifter in the
+    sea frame. It is thrown outboard fast enough to clear the side, tumbles, splashes, loses its way in
+    a few seconds, then drifts with the wind. It floats low (heavier boxes lower), tilts with the wave
+    slope, and floods and sinks after 10 to 40 minutes, or is dropped 4 km off. A steel crash, a scrape
+    and a delayed splash are synthesized in `WeatherAudio`. Lashings are re-tightened on load (wear
+    isn't saved). The lost-box tally is saved.
+  - *Cargo plan*: `CargoPlan.Generate` used to taper whole stacks at the bow, which left the bow holds
+    half empty and the first bays with no deck cargo. Now the holds are full and only the deck tiers
+    step down towards the outer rows. The opening load is now 2,620 boxes, with slightly
+    different draft and trim.
 - **Wipers** (`Wipers` in Sim, `BridgeWipers` in Game): straight-line wipers, the ship kind, where a
   vertical blade slides along a rail across the pane. One switch runs all twelve front panes. `Wipers.Clear`
   is a 32-bin strip saying how recently each part of a pane was wiped. The glass shader gets it as
@@ -234,7 +269,7 @@ Input: the 3D world sits inside a SubViewport, so `Main._UnhandledInput` hands e
 Mapped from the design brief, roughly in order:
 
 1. **Bridge, part two**: ~~instrument screens~~ (done), then a telegraph and wheel you can grab, an overhead panel (lights, horn button, the wiper switch moved up there), and coastlines on the ECDIS.
-2. **Weather, part two**: ~~rain, fog, wind sound, thunder, spray over the bow, wipers, green water~~ (done); next, lashing damage and lost boxes in green water, parametric roll, rain on the deck (splashes, puddles), fog signals from other ships, ice and sea smoke for the northern routes.
+2. **Weather, part two**: ~~rain, fog, wind sound, thunder, spray over the bow, wipers, green water~~ (done); ~~lashing damage and lost boxes in green water~~ (done); next, parametric roll (and the lashing loads that come with it), rain on the deck (splashes, puddles), fog signals from other ships, ice and sea smoke for the northern routes.
 3. **Traffic, part two**: ~~AIS ships, radar targets, CPA alarms~~ (done); next, COLREGS behaviour (they give way too), VHF calls, fishing fleets.
 4. **Interiors**: accommodation (cabin, galley, mess, lounge), engine room (with the water-exclusion mask), ladders using BadCharacters' `LadderUp/Down`.
 5. **Ports**: berth approach, tugs, mooring lines, then crane → tractor → reach stacker, all writing to `CargoPlan`.

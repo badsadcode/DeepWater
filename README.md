@@ -35,6 +35,8 @@ Where the crew and the cat come from: [`docs/ASSETS.md`](docs/ASSETS.md)
 | **Green water: a storm sea coming over the forecastle** | **…and piling up against the breakwater** |
 |---|---|
 | ![Green water over the bow](docs/screens/green_bow.webp) | ![Green water at the breakwater](docs/screens/green_breakwater.webp) |
+| **Push on through it and the lashings go: a stack from bay 01 over the side** | **…and half a minute later, adrift astern of the bridge** |
+| ![Containers going over the side](docs/screens/lost_fore.webp) | ![Lost containers adrift](docs/screens/lost_drift.webp) |
 
 *(Greybox. Rendered headless with Godot's software OpenGL fallback; the real renderer looks better.)*
 
@@ -78,6 +80,13 @@ with 2,500-odd boxes on deck, a crew of five and **Haddock**, the ship's cat.
   (a shallow-water grid), so it runs aft when the bow lifts and to leeward on a roll. Stand in it
   and it drags you along. Stand in a big one and it knocks you off your feet. Slow down and it stops:
   the bow wave and the pile-up against the flare both grow with speed. Deck crew go inside at force 8.
+- **Lost containers**: keep pushing a storm at full speed and the water that comes over the
+  breakwater hits the front of the first bay. The lashings stretch, then work loose: the bosun tells
+  you, and the stack visibly racks with the roll. Ignore him and the stack goes. The twistlocks shear,
+  and the boxes tumble over the side, hit the sea, and drift away astern, low in the water, until they
+  sink. They're gone from the cargo plan, so draft, trim and GM change with them, and the save keeps
+  the tally. In an hour of a storm on the nose at 17 kn, the calibration test loses four boxes. At 8 kn,
+  none.
 - **Wipers**: straight-line wipers on every front window, run from the switch on the console (E:
   auto / off / intermittent / slow / fast). Auto follows the rain and spray. The blades clear a strip
   that beads up again as the rain refills it. You can hear the motors, the swish and the clunk.
@@ -138,7 +147,7 @@ Also `--examine=radar|ecdis|conning|ais|load` (lean in to a screen), `--retro=of
 ## Layout
 
 ```
-src/Sim/      pure C# simulation: ship dynamics, waves and sea state, weather and forecasts, bow spray, green water, wipers, hull motion, cargo, hydrostatics, traffic, geo, clock, saves (no Godot)
+src/Sim/      pure C# simulation: ship dynamics, waves and sea state, weather and forecasts, bow spray, green water and lashings, wipers, hull motion, cargo, hydrostatics, traffic, geo, clock, saves (no Godot)
 src/Game/     Godot nodes: ship controller, world anchor, ship builder, ocean, sky, rain, spray, deck water, wipers, weather audio, traffic, player, crew, Haddock, HUD, horn, retro view
 src/Game/Instruments/  the bridge screens: radar, ECDIS, conning, AIS, load/stability, pixel font
 shaders/      ocean, sky (clouds, lightning), rain drops, window glass (rain, wipers), deck water, retro dither

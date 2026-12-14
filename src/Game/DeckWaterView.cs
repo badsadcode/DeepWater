@@ -52,7 +52,7 @@ public partial class DeckWaterView : MeshInstance3D
             switch (w.Kind[c])
             {
                 case DeckWater.CellKind.Deck when w.Depth[c] > 0.01:
-                    height = (float)w.Depth[c];
+                    height = (float)(w.Bed[c] + w.Depth[c]); // over the breakwater: on top of it
                     draw = 1;
                     break;
                 case DeckWater.CellKind.Sea when w.SeaLevel[c] > w.Sill[c] - 0.1 && w.SeaLevel[c] < 20:

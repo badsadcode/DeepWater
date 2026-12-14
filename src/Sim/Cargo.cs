@@ -147,11 +147,13 @@ public sealed class CargoPlan
         for (int b = 0; b < bays; b++)
             for (int r = 0; r < rows; r++)
             {
-                // Narrower stacks at the bow, like a real hull: outer rows of the first bays stay empty.
+                // Lower stacks at the bow: the holds are full (the hull there is narrow, not empty), but the
+                // deck stacks of the first bays step down towards the outer rows.
                 double taper = b < 3 ? Math.Abs(r - (rows - 1) / 2.0) / (rows / 2.0) : 0;
                 if (stackAllowed is not null && !stackAllowed(b, r)) continue;
-                int height = (int)Math.Round(plan.MaxTiers * fill * rng.Range(0.85, 1.05) * (1 - taper * (3 - b) / 3.0));
+                int height = (int)Math.Round(plan.MaxTiers * fill * rng.Range(0.85, 1.05));
                 height = Math.Clamp(height, 0, plan.MaxTiers);
+                if (height > holdTiers) height = holdTiers + (int)Math.Round((height - holdTiers) * (1 - 0.6 * taper * (3 - b) / 3.0));
                 // Later ports first (bottom), sooner ports on top: a well-planned stack.
                 var ports = Enumerable.Range(0, height)
                     .Select(_ => itinerary[rng.Range(0, itinerary.Count)])

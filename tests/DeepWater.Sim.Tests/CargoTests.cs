@@ -46,7 +46,7 @@ public class CargoTests(ITestOutputHelper log)
         Assert.Equal(a.All().Select(x => x.Box), b.All().Select(x => x.Box));
         Assert.Empty(a.FindOverstows(Itinerary));
         log.WriteLine($"{a.Count} boxes");
-        Assert.InRange(a.Count, 1500, 3000);
+        Assert.InRange(a.Count, 1500, 3300);
     }
 
     [Fact]

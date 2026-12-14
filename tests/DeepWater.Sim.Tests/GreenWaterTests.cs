@@ -99,6 +99,34 @@ public class DeckWaterTests
         Assert.True(water.Volume < shipped * 0.05, $"still {water.Volume:0.0} m³ aboard after a minute");
         Assert.Equal(water.Shipped - water.Lost, water.Volume, 6);
     }
+
+    /// <summary>A walled channel 5 wide and 30 long with the sea over a low sill at its head (j = 0).</summary>
+    private static double ChannelRunout(double seaVelocity)
+    {
+        var water = new DeckWater(5, 30, 1);
+        for (int j = 0; j < 30; j++)
+            for (int i = 0; i < 5; i++)
+            {
+                int c = water.Index(i, j);
+                if (i == 0 || i == 4 || j == 29) water.Kind[c] = DeckWater.CellKind.Solid;
+                else if (j == 0) { water.Kind[c] = DeckWater.CellKind.Sea; water.Sill[c] = 0.2; water.SeaLevel[c] = 1.5; }
+            }
+        water.SeaVelocityY = seaVelocity;
+        for (int s = 0; s < 60; s++) water.Step(1 / 60.0, 0, 0);
+        for (int i = 1; i < 4; i++) water.SeaLevel[water.Index(i, 0)] = -1; // the crest passes; the sill keeps the rest aboard
+        for (int s = 0; s < 120; s++) water.Step(1 / 60.0, 0, 0);
+        double sum = 0, moment = 0;
+        for (int j = 1; j < 29; j++)
+            for (int i = 1; i < 4; i++) { sum += water.Depth[water.Index(i, j)]; moment += water.Depth[water.Index(i, j)] * j; }
+        return moment / sum;
+    }
+
+    [Fact]
+    public void WaterComingAboardAtSpeedKeepsRunning()
+    {
+        double still = ChannelRunout(0), underWay = ChannelRunout(9);
+        Assert.True(underWay > still + 3, $"centre of the water {still:0.0} m from the bow stopped, {underWay:0.0} m under way");
+    }
 }
 
 public class BowSeaTests(ITestOutputHelper log)

@@ -102,25 +102,48 @@ public partial class ShipController : Node
 
     // ---- green water
 
-    /// <summary>Water on the foredeck: a shallow-water grid over the forecastle and the first bays (see ShipLayout.ForedeckWater).</summary>
-    public DeckWater DeckWater { get; } = ShipLayout.ForedeckWater();
+    /// <summary>The sea against the bow, water on the foredeck and the lashings of the stacks it reaches (see Sim.ForedeckSea).</summary>
+    public ForedeckSea Foredeck { get; } = new();
+
+    /// <summary>Water on the foredeck: a shallow-water grid over the forecastle and the first bays.</summary>
+    public DeckWater DeckWater => Foredeck.Water;
 
     /// <summary>The sea just came over the bow as solid water: m³ per second at the start of the episode.</summary>
     public event Action<double>? GreenSea;
+
+    /// <summary>A deck stack let go: the boxes that went over the side, with the slots they stood in.</summary>
+    public event Action<IReadOnlyList<(Slot Slot, Box Box)>>? ContainersLost;
 
     /// <summary>Ship's attitude against the calm design waterline, static and dynamic together.</summary>
     public HullAttitude Attitude { get; private set; }
 
     /// <summary>Green seas shipped this session (episodes, not waves of water inside one).</summary>
-    public int GreenSeas { get; private set; }
+    public int GreenSeas => Foredeck.GreenSeas;
 
-    private int[] _edgeSea = Array.Empty<int>();
-    private bool _shipping;
+    /// <summary>Containers lost overboard this voyage (saved).</summary>
+    public int ContainersLostCount { get; private set; }
+
     private double _lastGreenWarning = double.NegativeInfinity;
 
     /// <summary>Testing: dump this much sea over the forecastle bulwark (DevShots --greenwater).</summary>
-    public void DebugGreenWater(double metresOver) => _debugSurge = metresOver;
-    private double _debugSurge;
+    public void DebugGreenWater(double metresOver) => Foredeck.Surge = metresOver;
+
+    /// <summary>
+    /// Testing: wear the lashings of the exposed stack carrying the most deck boxes by <paramref name="wear"/>
+    /// (1 = part them now). DevShots --lashings.
+    /// </summary>
+    public void DebugLashings(double wear)
+    {
+        var stack = Foredeck.Lashings.Stacks
+            .Where(s => s.State != LashingState.Parted && Cargo.Stack(s.Bay, s.Row).Count > Cargo.HoldTiers)
+            .OrderByDescending(s => Cargo.Stack(s.Bay, s.Row).Count)
+            .ThenByDescending(s => Math.Abs(s.Row - (Cargo.Rows - 1) / 2.0)) // outboard first: they go over the side
+            .FirstOrDefault();
+        if (stack is null) return;
+        stack.Wear = Math.Min(1, stack.Wear + wear);
+        _debugWorn = true; // the lashing model reports it next step, as if the sea had done it
+    }
+    private bool _debugWorn;
 
     /// <summary>Testing: throw spray as if the bow had just slammed (DevShots --spray).</summary>
     public void DebugSpray(double strength) => SprayBurst?.Invoke(strength);
@@ -298,7 +321,7 @@ public partial class ShipController : Node
     }
 
     /// <summary>
-    /// The sea against the forecastle, water on deck, and the warning the first time she ships it.
+    /// The sea against the forecastle, water on deck, the lashings it works at, and the warnings.
     /// Sim time, but only at up to ×5: beyond that a step jumps whole waves, so the deck just drains.
     /// (DeckWater sub-steps internally, so a long frame at ×1 is fine.)
     /// </summary>
@@ -308,33 +331,22 @@ public partial class ShipController : Node
         // Ask the clock, not the frame time: a slow machine at ×1 still gets green water.
         if (Clock.Rate > 5 || sim > 0.5)
         {
-            DeckWater.Clear();
-            _shipping = false;
+            Foredeck.Clear();
             return;
         }
-        if (_edgeSea.Length == 0) _edgeSea = DeckWater.EdgeSeaCells().Where(c => c / DeckWater.Width < DeckWater.Height - 1).ToArray();
 
-        double highest = double.MinValue;
-        foreach (int c in _edgeSea)
+        var outcome = Foredeck.Step(Waves, Hull, State, Attitude, Clock.Seconds, sim, Cargo);
+        if (_debugWorn)
         {
-            var p = ShipLayout.WaterCellCentre(c % DeckWater.Width, c / DeckWater.Width);
-            double level = BowSea.LevelAboveDeck(Waves, Hull, State, Attitude, Clock.Seconds, -p.Y, p.X, ShipLayout.MainDeck);
-            if (_debugSurge > 0 && p.Y < ShipLayout.ForecastleAft) level = Math.Max(level, _debugSurge + ShipLayout.BulwarkHeight - 0.03 * (p.Y + ShipLayout.HalfLength));
-            DeckWater.SeaLevel[c] = level;
-            highest = Math.Max(highest, level - DeckWater.Sill[c]);
+            // A forced failure: let the lashing model look again (the deck may be dry, when it doesn't),
+            // so it reports and collapses the stack as usual.
+            _debugWorn = false;
+            outcome.Cargo.AddRange(Foredeck.Lashings.Step(DeckWater, Cargo, Attitude.Roll, 1e-9));
         }
-        _debugSurge = Math.Max(0, _debugSurge - sim * 1.2); // a test surge rises and falls over a second or two
 
-        // Nothing aboard and the sea nowhere near the top of the bulwark: nothing to simulate.
-        if (highest < -0.5 && DeckWater.Volume <= 0) return;
-        DeckWater.Step(sim, -Math.Sin(Attitude.Roll), -Math.Sin(Attitude.Pitch));
-
-        double rate = DeckWater.ShippedLastStep / sim;
-        if (!_shipping && rate > 15)
+        if (outcome.GreenSeaRate > 0)
         {
-            _shipping = true;
-            GreenSeas++;
-            GreenSea?.Invoke(rate);
+            GreenSea?.Invoke(outcome.GreenSeaRate);
             if (Clock.Seconds - _lastGreenWarning > 1200)
             {
                 _lastGreenWarning = Clock.Seconds;
@@ -342,8 +354,29 @@ public partial class ShipController : Node
                 Notifications.Post("Shipping green water over the bow. Reduce speed, or bring the sea fine on the bow. Keep off the foredeck.");
             }
         }
-        else if (_shipping && rate < 1) _shipping = false;
+
+        foreach (var e in outcome.Cargo)
+        {
+            string where = $"bay {e.Bay + 1:D2}, row {e.Row + 1:D2} {SideOf(e.Row)}";
+            if (e.State == LashingState.Working)
+            {
+                Clock.DropToNormal("Lashings working loose");
+                Notifications.Post($"Bosun Vertex: “Lashings are working on {where}. The water's getting at the forward stacks. Ease her down, Captain, or we'll be paying for a lot of trainers.”");
+            }
+            else if (e.State == LashingState.Parted && e.Lost.Count > 0)
+            {
+                ContainersLostCount += e.Lost.Count;
+                Clock.DropToNormal("Containers lost overboard");
+                Notifications.Post($"CONTAINERS OVERBOARD: {e.Lost.Count} {(e.Lost.Count == 1 ? "box" : "boxes")} from {where} " +
+                    $"({string.Join(", ", e.Lost.Select(x => x.Box.Id))}). Log the position, warn shipping, and slow down.");
+                RefreshCondition();
+                ContainersLost?.Invoke(e.Lost);
+            }
+        }
     }
+
+    /// <summary>"port", "starboard" or "centre" for a row, the way the bosun would say it.</summary>
+    public static string SideOf(int row) => row < ShipLayout.Rows / 2 ? "port" : row > ShipLayout.Rows / 2 ? "starboard" : "centre";
 
     /// <summary>Water depth (m) and its flow (ship-local x/z, m/s) at a point on the foredeck; zero elsewhere.</summary>
     public (float Depth, Vector2 Flow) DeckWaterAt(Vector3 shipLocal)
@@ -417,7 +450,9 @@ public partial class ShipController : Node
         _override = null;
         StartWeather(save.SeaSeed); // weather is a function of seed and time: nothing else to restore
         StartTraffic(); // traffic isn't saved: a fresh set of ships is generated around wherever you are
-        DeckWater.Clear();
+        Foredeck.Clear();
+        Foredeck.Lashings.Relash();
+        ContainersLostCount = save.ContainersLost;
         RefreshCondition();
     }
 
@@ -433,5 +468,6 @@ public partial class ShipController : Node
         WindFrom = WeatherNow.WindFrom,   // informational: the weather is recomputed from the seed on load
         WindSpeed = WeatherNow.WindSpeed,
         SeaSeed = SeaSeed,
+        ContainersLost = ContainersLostCount,
     };
 }

@@ -17,6 +17,7 @@ namespace DeepWater.Game;
 ///   --wipers=auto|off|intermittent|slow|fast  wiper switch
 ///   --spray=0.9 [--sprayat=12]               throw a bow spray burst of that strength, N frames before the shot
 ///   --greenwater=2 [--greenat=40]            dump a sea that many metres over the forecastle bulwark, N frames before the shot
+///   --lashings=1 [--lashat=20]               wear the lashings of the tallest exposed stack that much (1 = it goes), N frames before the shot
 /// </summary>
 public partial class DevShots : Node
 {
@@ -31,6 +32,8 @@ public partial class DevShots : Node
     private int _sprayAt = 12;
     private double _green;
     private int _greenAt = 40;
+    private double _lash;
+    private int _lashAt = 20;
 
     public void Bind(ShipController ship, PlayerController player, BridgeInstruments instruments, RetroView retro)
     {
@@ -60,6 +63,7 @@ public partial class DevShots : Node
         (Vector3 pos, float yaw, float pitch) = view switch
         {
             "wing" => (new Vector3(22, bridge, 111.8f), 0.25f, -0.3f),
+            "portwing" => (new Vector3(-22, bridge, 111.8f), 2.65f, -0.6f),
             "deck" => (new Vector3(22.3f, deck, 60), 0f, 0.05f),
             "bow" => (new Vector3(0, deck, -138), Mathf.Pi, 0.12f),
             "fore" => (new Vector3(-21.5f, deck + 1.5f, -95), -0.45f, 0.15f),
@@ -96,6 +100,8 @@ public partial class DevShots : Node
         if (args.TryGetValue("--sprayat", out var sa)) _sprayAt = int.Parse(sa);
         if (args.TryGetValue("--greenwater", out var gw)) _green = double.Parse(gw, System.Globalization.CultureInfo.InvariantCulture);
         if (args.TryGetValue("--greenat", out var ga)) _greenAt = int.Parse(ga);
+        if (args.TryGetValue("--lashings", out var ls)) _lash = double.Parse(ls, System.Globalization.CultureInfo.InvariantCulture);
+        if (args.TryGetValue("--lashat", out var la)) _lashAt = int.Parse(la);
     }
 
     public override void _Process(double delta)
@@ -105,6 +111,8 @@ public partial class DevShots : Node
         if (_spray > 0 && _frames == _sprayAt) { _ship.DebugSpray(_spray); GD.Print($"DevShots: spray at frame delta {delta:0.000} s"); }
         if (_green > 0 && _frames == _greenAt) _ship.DebugGreenWater(_green);
         if (_green > 0 && _frames == 1) GD.Print($"DevShots: deck water {_ship.DeckWater.Volume:0} m³, shipped {_ship.DeckWater.Shipped:0} m³");
+        if (_lash > 0 && _frames == _lashAt) { _ship.DebugLashings(_lash); GD.Print($"DevShots: lashings worn {_lash}"); }
+        if (_lash > 0 && _frames == 1) GD.Print($"DevShots: {_ship.ContainersLostCount} boxes lost, {_ship.Cargo.Count} aboard");
         if (--_frames > 0) return;
         var image = GetViewport().GetTexture().GetImage();
         image.SavePng(_path!);

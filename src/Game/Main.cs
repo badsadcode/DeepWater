@@ -19,6 +19,7 @@ namespace DeepWater.Game;
 ///   │           ├─ Rain                   falling streaks around the camera (not indoors)
 ///   │           ├─ World (WorldAnchor)    inverse ship pose: sea, sky lights, traffic, everything not aboard
 ///   │           │   ├─ SkyAndSun, Ocean, Traffic
+///   │           │   └─ LostContainers         boxes the sea took off the foredeck, adrift
 ///   │           └─ Ship (ShipBuilder)     static, at the origin: hull, house, bridge, cargo
 ///   │               ├─ HelmStation, Horn, Instruments (5 screens)
 ///   │               ├─ Wipers (blades + console switch), BowSpray, DeckWater (green water)
@@ -71,6 +72,10 @@ public partial class Main : Node
         var spray = new SprayView();
         spray.Bind(ship, sky);
         model.AddChild(spray);
+        var lostBoxes = new LostContainersView();
+        lostBoxes.Bind(ship, model);
+        world.AddChild(lostBoxes);
+        ship.ContainersLost += _ => model.BuildCargo(ship.Cargo);
         var deckWater = new DeckWaterView();
         deckWater.Bind(ship);
         model.AddChild(deckWater);

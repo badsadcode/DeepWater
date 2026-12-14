@@ -47,6 +47,11 @@ public partial class WeatherAudio : AudioStreamPlayer
     private float _slamAge = 99, _slamAmp, _slamFreq, _slamPhase, _slamBrown;
     private float _wiper, _sWiper, _wiperWater, _motorPhase, _clunk, _clunkPhase;
 
+    // Containers going over: a steel crash, a scrape, and (later) the splash.
+    private float _crashAge = 99, _crashAmp, _crashBrown;
+    private readonly float[] _crashPhase = new float[4];
+    private static readonly float[] CrashPartials = { 87, 141, 233, 389 }; // an empty steel box rings inharmonically
+
     // Green water: the roar of a sea across the foredeck.
     private float _rushAge = 99, _rushAmp;
     private readonly float[] _rushLp = new float[2];
@@ -78,6 +83,19 @@ public partial class WeatherAudio : AudioStreamPlayer
             float fromBow = Mathf.Abs(_player.GlobalPosition.Z + ShipLayout.HalfLength);
             _rushAmp = Mathf.Clamp(1.2f / (1 + fromBow / 35), 0.12f, 1.1f);
         };
+        ship.ContainersLost += lost =>
+        {
+            var (slot, _) = lost[0];
+            var at = new Vector3(ShipLayout.RowCentreX(slot.Row), ShipLayout.HatchTop, ShipLayout.BayCentreZ(slot.Bay));
+            Crash(_player.GlobalPosition.DistanceTo(at));
+        };
+    }
+
+    /// <summary>Boxes going over the side, <paramref name="distance"/> metres from where you stand.</summary>
+    private void Crash(float distance)
+    {
+        _crashAge = 0;
+        _crashAmp = Mathf.Clamp(60 / (20 + distance), 0.15f, 1.2f);
     }
 
     public override void _Ready()
@@ -140,7 +158,7 @@ public partial class WeatherAudio : AudioStreamPlayer
             float aRain = 1 - Mathf.Exp(-Mathf.Tau * 2500 / MixRate);
             float aIndoor = 1 - Mathf.Exp(-Mathf.Tau * 280 / MixRate);
 
-            float thunder = ThunderSample(dt);
+            float thunder = ThunderSample(dt) + CrashSample(dt);
             float ship = SlamSample(dt) + WiperSample(dt);
             if (_rushAge < 6) _rushAge += dt;
             var frame = _frame;
@@ -206,6 +224,28 @@ public partial class WeatherAudio : AudioStreamPlayer
             sum += (rumble + crack) * r.Loudness;
         }
         return sum;
+    }
+
+    /// <summary>
+    /// Containers letting go: a ringing steel crash as the stack tears off its twistlocks, a grinding
+    /// scrape as it goes over, then the boom of a 30-tonne box hitting the sea about two seconds later.
+    /// </summary>
+    private float CrashSample(float dt)
+    {
+        if (_crashAge > 5) return 0;
+        _crashAge += dt;
+        float t = _crashAge, sum = 0;
+        for (int i = 0; i < CrashPartials.Length; i++)
+        {
+            _crashPhase[i] += Mathf.Tau * CrashPartials[i] * (1 - 0.04f * t) * dt; // sagging pitch: it's falling apart
+            sum += Mathf.Sin(_crashPhase[i]) * Mathf.Exp(-t / (0.5f - 0.08f * i)) / (1 + i * 0.6f);
+        }
+        float hit = (1 - Mathf.Exp(-t / 0.004f)) * 0.9f;
+        float scrape = Noise() * 0.35f * Mathf.Clamp(t / 0.2f, 0, 1) * Mathf.Exp(-t / 0.9f) * (0.6f + 0.4f * Mathf.Sin(t * 37));
+        _crashBrown = Mathf.Clamp(_crashBrown * 0.996f + Noise() * 0.05f, -1, 1);
+        float splashT = t - 2.1f;
+        float splash = splashT > 0 ? _crashBrown * 1.6f * (1 - Mathf.Exp(-splashT / 0.02f)) * Mathf.Exp(-splashT / 0.7f) : 0;
+        return (sum * hit + scrape + splash) * _crashAmp;
     }
 
     /// <summary>A slam: a low, fast-decaying boom with some rumble, the hull ringing for a moment.</summary>

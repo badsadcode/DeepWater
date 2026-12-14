@@ -103,13 +103,19 @@ public partial class BridgeHud : CanvasLayer
             $"WIND {Deg(wind.From):000}° {wind.Speed * SeaFrame.KnotsPerMetrePerSecond:0} kn   SEA Hs {_ship.Waves.SignificantHeight:0.0} m   ROLL {SeaFrame.Deg(_ship.Motion.Roll):+0.0;-0.0}°  PITCH {SeaFrame.Deg(_ship.Motion.Pitch):+0.0;-0.0}°\n" +
             $"DRAFT {c.MeanDraft:0.0} m   TRIM {Math.Abs(c.Trim):0.00} m {(c.Trim >= 0 ? "by stern" : "by head")}   GM {c.GM:0.00} m   ROLL PERIOD {c.RollPeriod:0} s\n" +
             $"NEXT WP {Geo.DistanceNm(pos, next):0.0} nm  brg {Deg(Geo.InitialCourse(pos, next)):000}°   " +
-            $"{_ship.Cargo.Count} boxes aboard\n" +
+            $"{_ship.Cargo.Count} boxes aboard{(_ship.ContainersLostCount > 0 ? $", {_ship.ContainersLostCount} LOST OVERBOARD" : "")}{LashingNote()}\n" +
             $"WEATHER {_ship.Weather.KindAt(_ship.Clock.Now)}{(_ship.WeatherOverride is null ? "" : " (held)")}   " +
             $"{Forecast.Compass(_ship.WeatherNow.WindFrom)} {_ship.WeatherNow.Beaufort}   cloud {_ship.WeatherNow.Cloud * 100:0}%   " +
             $"rain {_ship.WeatherNow.Rain * 100:0}%   vis {_ship.WeatherNow.Visibility / SeaFrame.MetresPerNauticalMile:0.0} nm   wet {_ship.Wetness * 100:0}%\n" +
             $"WIPERS {Wipers.Describe(_ship.Wipers.Mode).ToUpperInvariant()}{(_ship.Wipers.Mode == WiperMode.Auto ? $" ({Wipers.Describe(_ship.Wipers.Running)})" : "")}   " +
             $"glass: water {_ship.WindowWater * 100:0}%  salt {_ship.WindowSalt * 100:0}%   bow slams {_ship.Slams}   green seas {_ship.GreenSeas}" +
             (_player.AtHelm ? "\n— AT THE HELM —" : "");
+    }
+
+    private string LashingNote()
+    {
+        int working = _ship.Foredeck.Lashings.Stacks.Count(s => s.State == LashingState.Working);
+        return working > 0 ? $"   LASHINGS WORKING: {working} {(working == 1 ? "stack" : "stacks")}" : "";
     }
 
     private static double Deg(double rad) => SeaFrame.Deg(SeaFrame.WrapHeading(rad));

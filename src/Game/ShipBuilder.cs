@@ -520,6 +520,7 @@ public partial class ShipBuilder : Node3D
     public void BuildCargo(CargoPlan plan)
     {
         foreach (var child in _cargoRoot.GetChildren()) child.QueueFree();
+        _stackInstances.Clear();
 
         var onDeck = plan.All().Where(x => x.Slot.Tier >= plan.HoldTiers).ToList();
         var mesh = new BoxMesh { Size = new Vector3(ShipLayout.BoxWidth - 0.04f, ShipLayout.TierHeight - 0.03f, ShipLayout.BoxLength) };
@@ -534,9 +535,13 @@ public partial class ShipBuilder : Node3D
         {
             var (slot, box) = onDeck[i];
             float y = ShipLayout.HatchTop + (slot.Tier - plan.HoldTiers + 0.5f) * ShipLayout.TierHeight;
-            multi.SetInstanceTransform(i, new Transform3D(Basis.Identity, new Vector3(ShipLayout.RowCentreX(slot.Row), y, ShipLayout.BayCentreZ(slot.Bay))));
+            var at = new Transform3D(Basis.Identity, new Vector3(ShipLayout.RowCentreX(slot.Row), y, ShipLayout.BayCentreZ(slot.Bay)));
+            multi.SetInstanceTransform(i, at);
+            if (!_stackInstances.TryGetValue((slot.Bay, slot.Row), out var list)) _stackInstances[(slot.Bay, slot.Row)] = list = new();
+            list.Add((i, at));
             multi.SetInstanceColor(i, BoxColour(box).SrgbToLinear()); // authored in sRGB; instance colours are linear
         }
+        _deckBoxes = multi;
         _cargoRoot.AddChild(new MultiMeshInstance3D
         {
             Multimesh = multi,
@@ -556,13 +561,25 @@ public partial class ShipBuilder : Node3D
             }
     }
 
+    private MultiMesh? _deckBoxes;
+    private readonly Dictionary<(int Bay, int Row), List<(int Index, Transform3D At)>> _stackInstances = new();
+
+    /// <summary>Lean a deck stack by <paramref name="angle"/> radians about the foot of the stack (+ = top to port), for working lashings.</summary>
+    public void LeanStack(int bay, int row, float angle)
+    {
+        if (_deckBoxes is null || !_stackInstances.TryGetValue((bay, row), out var boxes)) return;
+        var foot = new Vector3(ShipLayout.RowCentreX(row), ShipLayout.HatchTop, ShipLayout.BayCentreZ(bay));
+        var lean = new Transform3D(Basis.Identity, foot) * new Transform3D(new Basis(Vector3.Back, angle), Vector3.Zero) * new Transform3D(Basis.Identity, -foot);
+        foreach (var (index, at) in boxes) _deckBoxes.SetInstanceTransform(index, lean * at);
+    }
+
     private static readonly Color[] LineColours =
     {
         new(0.12f, 0.36f, 0.62f), new(0.75f, 0.2f, 0.12f), new(0.2f, 0.45f, 0.25f), new(0.85f, 0.55f, 0.1f),
         new(0.45f, 0.45f, 0.48f), new(0.55f, 0.15f, 0.35f), new(0.1f, 0.5f, 0.55f), new(0.6f, 0.35f, 0.2f),
     };
 
-    private static Color BoxColour(Box box)
+    public static Color BoxColour(Box box)
     {
         if (box.Reefer) return new Color(0.92f, 0.93f, 0.95f);
         int h = 17;
