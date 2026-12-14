@@ -29,7 +29,8 @@ public class LashingTests
     {
         var lashings = new Lashings(Foredeck.Water());
         Assert.NotEmpty(lashings.Stacks);
-        Assert.All(lashings.Stacks, s => Assert.True(s.Bay <= 1, $"bay {s.Bay} is off the grid"));
+        Assert.Equal(Enumerable.Range(0, Foredeck.Bays).Sum(b => Enumerable.Range(0, Foredeck.Rows).Count(r => Foredeck.StackAllowed(b, r))), lashings.Stacks.Count);
+        Assert.All(lashings.Stacks.Where(s => s.Faces.Count > 0), s => Assert.True(s.Bay <= 1, $"bay {s.Bay} is off the grid"));
         foreach (var bay in new[] { 0, 1 })
         {
             var rows = Enumerable.Range(0, Foredeck.Rows).Where(r => Foredeck.StackAllowed(bay, r)).ToList();
@@ -68,7 +69,7 @@ public class LashingTests
         {
             water.Depth[cell] = 3.0;          // a wall of water a metre and a half up the boxes...
             water.FlowX[cell] = -4;           // ...running inboard into them
-            events.AddRange(lashings.Step(water, cargo, 0.1, 0.1));
+            events.AddRange(lashings.Step(water, cargo, 0.1, 0, 0.1));
         }
         Assert.Equal(LashingState.Parted, outer.State);
         Assert.Equal(new[] { LashingState.Working, LashingState.Parted }, events.Where(e => e.Row == outer.Row && e.Bay == outer.Bay).Select(e => e.State));
@@ -90,7 +91,7 @@ public class LashingTests
         var heading = SeaFrame.Rad(270);
         var ship = new ShipState { Heading = heading, Surge = speed };
         var (fe, fn) = SeaFrame.HeadingVector(heading);
-        var motion = new HullMotion { RollPeriod = 16 };
+        var motion = new HullMotion { RollPeriod = 16, Gm = 5.15 }; // the game's opening load
         var deck = new ForedeckSea();
         var cargo = Cargo();
         const double dt = 1 / 20.0, sinkage = -1.6, trim = 1.0;
@@ -102,7 +103,7 @@ public class LashingTests
             motion.Step(dt, sea.Waves, hull, ship, t);
             if (t < 300) continue;
             var att = new HullAttitude(motion.Heave - sinkage, motion.Pitch + Math.Atan2(trim, hull.Length), motion.Roll);
-            deck.Step(sea.Waves, hull, ship, att, t, dt, cargo);
+            deck.Step(sea.Waves, hull, ship, att, motion.RollAcceleration, t, dt, cargo);
             foreach (var s in deck.Lashings.Stacks) maxLoad = Math.Max(maxLoad, s.Load);
         }
         int working = deck.Lashings.Stacks.Count(s => s.State == LashingState.Working);

@@ -32,11 +32,13 @@ public partial class SystemsDisplay : InstrumentDisplay
         Background();
         Header($"{Ship.Cargo.Count} BOXES");
 
-        // Inclinometer: a pendulum against a ±30° scale, drawn as an upper arc.
+        // Inclinometer: a pendulum against a ±40° scale, drawn as an upper arc; red past 25°, where the stacks start to go.
         var ic = new Vector2(70, 84);
         const float ir = 52;
-        DrawArc(ic, ir, Mathf.DegToRad(-150), Mathf.DegToRad(-30), 30, P.Dim, 2);
-        for (int d = -30; d <= 30; d += 5)
+        DrawArc(ic, ir, Mathf.DegToRad(-130), Mathf.DegToRad(-50), 30, P.Dim, 2);
+        DrawArc(ic, ir, Mathf.DegToRad(-130), Mathf.DegToRad(-115), 6, P.Warn, 2);
+        DrawArc(ic, ir, Mathf.DegToRad(-65), Mathf.DegToRad(-50), 6, P.Warn, 2);
+        for (int d = -40; d <= 40; d += 5)
         {
             double b = SeaFrame.Rad(d);
             float len = d % 10 == 0 ? 7 : 3;
@@ -51,6 +53,10 @@ public partial class SystemsDisplay : InstrumentDisplay
         DrawLine(Polar(ic, -_maxRoll, ir + 2), Polar(ic, -_maxRoll, ir - 8), P.Warn, 1);
         Text(ic.X - 60, ic.Y + 14, $"ROLL {Math.Abs(SeaFrame.Deg(roll)):0.0}°{(roll >= 0 ? "S" : "P")}", 10, P.Fg, HorizontalAlignment.Center, 120);
         Text(ic.X - 60, ic.Y + 26, $"MAX {SeaFrame.Deg(_maxRoll):0.0}°  PITCH {SeaFrame.Deg(Ship.Motion.Pitch):0.0}°", 8, P.Dim, HorizontalAlignment.Center, 120);
+        var mon = Ship.RollMonitor;
+        Text(ic.X - 60, ic.Y + 37, mon.Ratio > 0 ? $"ROLL/SWING {mon.Ratio:0.0}  GM {Ship.Motion.InstantGm:0.0}" : $"GM {Ship.Motion.InstantGm:0.0} M", 8, P.Dim, HorizontalAlignment.Center, 120);
+        if (mon.Parametric && Time.GetTicksMsec() / 400 % 2 == 0)
+            Text(ic.X - 60, ic.Y - 30, "PARAMETRIC ROLL", 10, P.Warn, HorizontalAlignment.Center, 120);
 
         // Numbers.
         float x = 156, y = 30;

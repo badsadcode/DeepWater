@@ -3,7 +3,7 @@ namespace DeepWater.Sim;
 /// <summary>
 /// The whole green-water chain for one step: the sea against the bow sets the level outside every
 /// edge cell, water comes aboard and runs about the <see cref="DeckWater"/> grid, and what piles up
-/// against the deck stacks works their <see cref="Lashings"/>. The game's ShipController and the
+/// against the deck stacks, together with the roll, works their <see cref="Lashings"/>. The game's ShipController and the
 /// calibration tests both drive this, so what the tests measure is what the player gets.
 /// </summary>
 public sealed class ForedeckSea
@@ -39,7 +39,7 @@ public sealed class ForedeckSea
         _shipping = false;
     }
 
-    public Outcome Step(WaveField waves, HullParticulars hull, ShipState ship, HullAttitude att, double time, double dt, CargoPlan cargo)
+    public Outcome Step(WaveField waves, HullParticulars hull, ShipState ship, HullAttitude att, double rollAcceleration, double time, double dt, CargoPlan cargo)
     {
         double deck = hull.Depth - hull.DesignDraft;
         double highest = double.MinValue;
@@ -54,11 +54,15 @@ public sealed class ForedeckSea
         }
         Surge = Math.Max(0, Surge - dt * 1.2);
 
-        // Nothing aboard and the sea nowhere near the top of the bulwark: nothing to simulate.
-        if (highest < -0.5 && Water.Volume <= 0) return new Outcome(0, new List<LashingEvent>());
+        // Nothing aboard and the sea nowhere near the top of the bulwark: only the roll works the lashings.
+        if (highest < -0.5 && Water.Volume <= 0)
+        {
+            _shipping = false;
+            return new Outcome(0, Lashings.Step(null, cargo, att.Roll, rollAcceleration, dt));
+        }
         Water.SeaVelocityY = Math.Max(0, ship.Surge); // grid y runs aft
         Water.Step(dt, -Math.Sin(att.Roll), -Math.Sin(att.Pitch));
-        var cargoEvents = Lashings.Step(Water, cargo, att.Roll, dt);
+        var cargoEvents = Lashings.Step(Water, cargo, att.Roll, rollAcceleration, dt);
 
         double rate = Water.ShippedLastStep / dt, green = 0;
         if (!_shipping && rate > GreenSeaRate)

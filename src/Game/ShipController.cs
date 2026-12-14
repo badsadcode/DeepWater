@@ -124,6 +124,15 @@ public partial class ShipController : Node
     public int ContainersLostCount { get; private set; }
 
     private double _lastGreenWarning = double.NegativeInfinity;
+    private double _lastLashingWarning = double.NegativeInfinity;
+    private double _lastRollWarning = double.NegativeInfinity;
+    private bool _parametric, _heavy;
+
+    /// <summary>Roll period against the GM swing: the parametric-roll alarm.</summary>
+    public RollMonitor RollMonitor { get; } = new();
+
+    /// <summary>Testing: give her a roll of this many radians (DevShots --roll).</summary>
+    public void DebugRoll(double radians) => Motion.Kick(radians);
 
     /// <summary>Testing: dump this much sea over the forecastle bulwark (DevShots --greenwater).</summary>
     public void DebugGreenWater(double metresOver) => Foredeck.Surge = metresOver;
@@ -285,6 +294,7 @@ public partial class ShipController : Node
         Condition = Hydrostatics.Evaluate(Hull, Cargo);
         Dynamics.Condition = Condition;
         Motion.RollPeriod = Math.Clamp(Condition.RollPeriod, 8, 60);
+        Motion.Gm = Condition.GM;
         CargoChanged?.Invoke();
     }
 
@@ -310,6 +320,7 @@ public partial class ShipController : Node
             ? Math.Clamp(windY * lever / (Condition.DisplacementTonnes * 1000 * SeaFrame.Gravity * Condition.GM), -0.2, 0.2)
             : 0;
         Motion.Step(sim, Waves, Hull, State, Clock.Seconds);
+        WatchRoll(sim);
 
         double pitch = Motion.Pitch + Math.Atan2(Condition.Trim, Hull.Length);
         double heave = Motion.Heave - Condition.Sinkage(Hull);
@@ -332,16 +343,18 @@ public partial class ShipController : Node
         if (Clock.Rate > 5 || sim > 0.5)
         {
             Foredeck.Clear();
+            // The roll still works the lashings (HullMotion integrates it at these rates).
+            HandleCargo(Foredeck.Lashings.Step(null, Cargo, Motion.Roll, Motion.RollAcceleration, sim));
             return;
         }
 
-        var outcome = Foredeck.Step(Waves, Hull, State, Attitude, Clock.Seconds, sim, Cargo);
+        var outcome = Foredeck.Step(Waves, Hull, State, Attitude, Motion.RollAcceleration, Clock.Seconds, sim, Cargo);
         if (_debugWorn)
         {
             // A forced failure: let the lashing model look again (the deck may be dry, when it doesn't),
             // so it reports and collapses the stack as usual.
             _debugWorn = false;
-            outcome.Cargo.AddRange(Foredeck.Lashings.Step(DeckWater, Cargo, Attitude.Roll, 1e-9));
+            outcome.Cargo.AddRange(Foredeck.Lashings.Step(DeckWater, Cargo, Attitude.Roll, 0, 1e-9));
         }
 
         if (outcome.GreenSeaRate > 0)
@@ -355,24 +368,61 @@ public partial class ShipController : Node
             }
         }
 
-        foreach (var e in outcome.Cargo)
+        HandleCargo(outcome.Cargo);
+    }
+
+    /// <summary>Warnings and consequences for lashings working loose and stacks going over the side.</summary>
+    private void HandleCargo(List<LashingEvent> events)
+    {
+        if (events.Count == 0) return;
+        static string Where(LashingEvent e) => $"bay {e.Bay + 1:D2}, row {e.Row + 1:D2} {SideOf(e.Row)}";
+
+        var working = events.Where(e => e.State == LashingState.Working).ToList();
+        if (working.Count > 0 && Clock.Seconds - _lastLashingWarning > 300)
         {
-            string where = $"bay {e.Bay + 1:D2}, row {e.Row + 1:D2} {SideOf(e.Row)}";
-            if (e.State == LashingState.Working)
-            {
-                Clock.DropToNormal("Lashings working loose");
-                Notifications.Post($"Bosun Vertex: “Lashings are working on {where}. The water's getting at the forward stacks. Ease her down, Captain, or we'll be paying for a lot of trainers.”");
-            }
-            else if (e.State == LashingState.Parted && e.Lost.Count > 0)
-            {
-                ContainersLostCount += e.Lost.Count;
-                Clock.DropToNormal("Containers lost overboard");
-                Notifications.Post($"CONTAINERS OVERBOARD: {e.Lost.Count} {(e.Lost.Count == 1 ? "box" : "boxes")} from {where} " +
-                    $"({string.Join(", ", e.Lost.Select(x => x.Box.Id))}). Log the position, warn shipping, and slow down.");
-                RefreshCondition();
-                ContainersLost?.Invoke(e.Lost);
-            }
+            _lastLashingWarning = Clock.Seconds;
+            bool water = working.Any(e => Foredeck.Lashings.Stacks.Any(s => s.Bay == e.Bay && s.Row == e.Row && s.Load > 0));
+            string what = working.Count == 1 ? Where(working[0]) : $"{working.Count} stacks, {Where(working[0])} the worst";
+            Clock.DropToNormal("Lashings working loose");
+            Notifications.Post(water
+                ? $"Bosun Vertex: “Lashings are working on {what}. The water's getting at the forward stacks. Ease her down, Captain, or we'll be paying for a lot of trainers.”"
+                : $"Bosun Vertex: “Lashings are working on {what}. She's rolling the stacks loose. Change course or speed, Captain, before they go.”");
         }
+
+        var parted = events.Where(e => e.State == LashingState.Parted && e.Lost.Count > 0).ToList();
+        if (parted.Count == 0) return;
+        int boxes = parted.Sum(e => e.Lost.Count);
+        ContainersLostCount += boxes;
+        Clock.DropToNormal("Containers lost overboard");
+        string from = parted.Count == 1 ? Where(parted[0]) : $"{parted.Count} stacks ({string.Join("; ", parted.Take(3).Select(Where))}{(parted.Count > 3 ? "; …" : "")})";
+        Notifications.Post($"CONTAINERS OVERBOARD: {boxes} {(boxes == 1 ? "box" : "boxes")} from {from}. Log the position, warn shipping, and slow down.");
+        RefreshCondition();
+        foreach (var e in parted) ContainersLost?.Invoke(e.Lost);
+    }
+
+    /// <summary>
+    /// The bridge's roll monitor: parametric roll (big, building, at twice the period of the GM swing)
+    /// and plain heavy rolling. Each warns at most every ten minutes.
+    /// </summary>
+    private void WatchRoll(double sim)
+    {
+        RollMonitor.Step(sim, Motion.Roll, HullMotion.Relief(Waves, Hull, State, Clock.Seconds));
+        double deg = SeaFrame.Deg(RollMonitor.Amplitude);
+        if (RollMonitor.Parametric && !_parametric && Clock.Seconds - _lastRollWarning > 600)
+        {
+            _lastRollWarning = Clock.Seconds;
+            Clock.DropToNormal("Parametric roll");
+            Notifications.Post($"PARAMETRIC ROLL: {deg:0}° and building, one roll for every two waves along her. " +
+                "Change speed by a third or alter 30° or more, now. Don't wait for it to die down.");
+        }
+        else if (RollMonitor.Heavy && !_heavy && !RollMonitor.Parametric && Clock.Seconds - _lastRollWarning > 600)
+        {
+            _lastRollWarning = Clock.Seconds;
+            Clock.DropToNormal("Heavy rolling");
+            Notifications.Post($"Heavy rolling, {deg:0}°. The stacks won't take much of this: bring the sea off the beam or ease her down.");
+        }
+        _parametric = RollMonitor.Parametric;
+        _heavy = RollMonitor.Heavy;
     }
 
     /// <summary>"port", "starboard" or "centre" for a row, the way the bosun would say it.</summary>
@@ -452,6 +502,7 @@ public partial class ShipController : Node
         StartTraffic(); // traffic isn't saved: a fresh set of ships is generated around wherever you are
         Foredeck.Clear();
         Foredeck.Lashings.Relash();
+        RollMonitor.Reset();
         ContainersLostCount = save.ContainersLost;
         RefreshCondition();
     }

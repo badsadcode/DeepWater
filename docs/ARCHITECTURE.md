@@ -60,7 +60,8 @@ Consequences to keep in mind:
    Then `StepWeather`: the weather at the new time, the sea catching up with it, gusts into the wind,
    deck wetness, the restricted-visibility alarm, and the shipping forecast when it's due.
 2. `ShipDynamics.Step` (surge, sway, yaw; sub-stepped ≤ 0.1 s, so high compression is safe).
-3. `HullMotion.Step` (heave, pitch, roll as damped oscillators chasing the wave surface under the hull).
+3. `HullMotion.Step` (heave, pitch, roll as damped oscillators chasing the wave surface under the hull;
+   roll with a GM that swings with the waves along her: parametric roll), then `RollMonitor` watches it.
 4. `ShipController.Pose` = attitude + heave − sinkage (+ static trim).
 5. `WorldAnchor.Transform = Pose⁻¹`; ocean and sky read the new state.
 
@@ -120,6 +121,19 @@ and 17:54 ship's time, as a notification and scrolling across the bottom of the 
 GM → roll period (T ≈ 0.76·B/√GM). Hand-calculator grade, not a loadicator, but a top-heavy
 load *feels* top-heavy: slow, lazy rolls. Fill every slot with 30 t boxes and GM goes negative.
 Don't.
+
+**Parametric roll** (`HullMotion`, `RollMonitor`, `ParametricRollTests`): roll is
+φ'' = ω²·(target − GM(t)/GM·GZ(φ)) − 2ζω·φ' − q·φ'|φ'|. The target is the wave slope under the beam,
+as before. GZ(φ) = sin φ·(1 + 1.2·sin²φ) stiffens as the deck edge goes under. ζ = 0.035 is low for
+small rolls, and q = 0.4 takes over at big ones. GM(t) = GM − 0.45·relief, where relief is the sea
+amidships minus the mean of the sea at ±0.4 L: crest amidships, GM down. That's a damped Mathieu
+equation. When the GM swings at about twice the roll frequency and by more than about 4ζ of itself,
+the roll grows by itself. With the opening load (GM 5.15 m, roll period 16 s) that happens head-on
+to a 240 m wave at about 17 kn (encounter 8.5 s). So a storm on the nose at full speed builds 25–28°,
+and easing to 10 kn detunes it (9°). `RollMonitor` raises the alarm when the roll is past 10°,
+building, and its period is 1.6–2.5 times the period of the relief (what draft sensors fore, mid and
+aft would see). Pitch would be the textbook signal, but in a mixed sea it follows the longest waves,
+not the ship-length ones that do the pumping. It also warns of heavy rolling past 22° from any cause.
 
 **Cargo** (`CargoPlan`): stacks per bay and row; tier < `HoldTiers` is below the hatch covers.
 Boxes only come off the top. `PreviewBuried` warns before a lift; `FindOverstows` and
@@ -219,13 +233,21 @@ maps, are point-sampled, and are mapped triplanar in object space, so the greybo
     reflecting off a wall, it rises to R with ρgR²/2 = ρgh²/2 + ρhv². Only what's above the 1.5 m
     hatch cover pushes on the boxes, at ρg(R − 1.5)²/2 per metre of face. A film under 5 cm counts for
     nothing, however fast it runs.
-  - *Wear*: above `Lashings.Rating` (15 kN, less as the ship rolls and the stack leans on its gear),
-    every second wears the lashings in proportion to the overload. At 0.45 they're working: there's a
+  - *Roll*: every deck stack, not just the foredeck's, feels the sideways acceleration at its centre:
+    g·sin φ − φ''·r, with r its height above the roll axis (the waterline). At the end of a swing the
+    two add: she's heeled over and being flung back. It's measured against `RackingLimit`, 0.59 g for
+    one tier down to 0.44 g for six (taller stacks lever harder on the same rods), and against each
+    stack's `Quality` (0.9–1.1, seeded: no two lashing gangs are the same). Stacks with a neighbour
+    outboard take 80% of it and can't be worn right through. So a bad roll strips a bay from the
+    outside in, with the knock-on helping.
+  - *Wear*: the water load over `Lashings.Rating` (15 kN) plus the roll racking makes a utilisation.
+    Above 1, every second wears the lashings in proportion to the overload. At 0.45 they're working: there's a
     bosun's warning, time compression drops, and the stack racks visibly. At 1 the stack goes. The whole
     deck stack falls overboard, and the stack inboard of it takes a knock (+0.35 wear). The rating is
     a game number, tuned against this model rather than taken from a lashing manual. `LashingTests`
-    holds the result: an hour of a storm on the nose at 17 kn loses boxes (four, as of writing), while
-    the same storm at 8 kn and a gale at 17 kn lose none.
+    holds the result for both together: an hour of a storm on the nose at 17 kn loses boxes (59 as of
+    writing, most of them to parametric roll), while the same storm at 8 kn and a gale at 17 kn lose
+    none. Under time compression above ×5 the deck water is skipped, but the roll still works the lashings.
   - *On screen*: lost boxes are removed from the `CargoPlan`, which persists. Hydrostatics are
     re-evaluated, and the deck cargo is rebuilt. Each box becomes a `LostContainersView` drifter in the
     sea frame. It is thrown outboard fast enough to clear the side, tumbles, splashes, loses its way in
@@ -269,7 +291,7 @@ Input: the 3D world sits inside a SubViewport, so `Main._UnhandledInput` hands e
 Mapped from the design brief, roughly in order:
 
 1. **Bridge, part two**: ~~instrument screens~~ (done), then a telegraph and wheel you can grab, an overhead panel (lights, horn button, the wiper switch moved up there), and coastlines on the ECDIS.
-2. **Weather, part two**: ~~rain, fog, wind sound, thunder, spray over the bow, wipers, green water~~ (done); ~~lashing damage and lost boxes in green water~~ (done); next, parametric roll (and the lashing loads that come with it), rain on the deck (splashes, puddles), fog signals from other ships, ice and sea smoke for the northern routes.
+2. **Weather, part two**: ~~rain, fog, wind sound, thunder, spray over the bow, wipers, green water~~ (done); ~~lashing damage and lost boxes in green water~~ (done); ~~parametric roll~~ (done); next, rain on the deck (splashes, puddles), fog signals from other ships, ice and sea smoke for the northern routes.
 3. **Traffic, part two**: ~~AIS ships, radar targets, CPA alarms~~ (done); next, COLREGS behaviour (they give way too), VHF calls, fishing fleets.
 4. **Interiors**: accommodation (cabin, galley, mess, lounge), engine room (with the water-exclusion mask), ladders using BadCharacters' `LadderUp/Down`.
 5. **Ports**: berth approach, tugs, mooring lines, then crane → tractor → reach stacker, all writing to `CargoPlan`.

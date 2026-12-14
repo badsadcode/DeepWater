@@ -37,6 +37,8 @@ Where the crew and the cat come from: [`docs/ASSETS.md`](docs/ASSETS.md)
 | ![Green water over the bow](docs/screens/green_bow.webp) | ![Green water at the breakwater](docs/screens/green_breakwater.webp) |
 | **Push on through it and the lashings go: a stack from bay 01 over the side** | **…and half a minute later, adrift astern of the bridge** |
 | ![Containers going over the side](docs/screens/lost_fore.webp) | ![Lost containers adrift](docs/screens/lost_drift.webp) |
+| **Parametric roll: 28° from the bridge, alarm up** | **The roll monitor: roll period twice the GM swing** |
+| ![Parametric roll from the bridge](docs/screens/roll_bridge.webp) | ![The LOAD / STAB screen in a parametric roll](docs/screens/roll_load.webp) |
 
 *(Greybox. Rendered headless with Godot's software OpenGL fallback; the real renderer looks better.)*
 
@@ -85,8 +87,16 @@ with 2,500-odd boxes on deck, a crew of five and **Haddock**, the ship's cat.
   you, and the stack visibly racks with the roll. Ignore him and the stack goes. The twistlocks shear,
   and the boxes tumble over the side, hit the sea, and drift away astern, low in the water, until they
   sink. They're gone from the cargo plan, so draft, trim and GM change with them, and the save keeps
-  the tally. In an hour of a storm on the nose at 17 kn, the calibration test loses four boxes. At 8 kn,
-  none.
+  the tally.
+- **Parametric roll**: the one that really empties container ships. With a wave about her own length
+  running along her, her stability swings: crest amidships and her GM drops, trough amidships and it
+  rises. If that happens twice per roll, it pumps the roll like a swing. Head into a storm at full
+  speed and a few degrees become 28° in a handful of rolls. The roll monitor on the LOAD / STAB screen
+  calls it (roll period about twice the period of the GM swing, read off the drafts), the hull groans
+  at the end of every big roll, and the lashings across the whole deck start to go, outside stacks
+  first. The cure is to change speed or heading, which detunes it. In the calibration tests, half an
+  hour of storm head-on at 17 kn rolls off 24 boxes (the first after about five minutes). At 10 kn,
+  the same storm rolls her 9° and costs nothing. Add the green water and an hour at 17 kn costs 59.
 - **Wipers**: straight-line wipers on every front window, run from the switch on the console (E:
   auto / off / intermittent / slow / fast). Auto follows the rain and spray. The blades clear a strip
   that beads up again as the rain refills it. You can hear the motors, the swish and the clunk.
@@ -138,16 +148,18 @@ Screenshots from the command line (handy for reviews, and for whichever AI inher
 godot --path . -- --shot=bridge.png --view=wing --time=03:47 --frames=90
 ```
 
-Views: `bridge`, `helm`, `wing`, `deck`, `bow`, `fore`, `windlass`, `breakwater`, `stern`, `aft`, `haddock`.
+Views: `bridge`, `helm`, `wing`, `portwing`, `deck`, `bow`, `fore`, `windlass`, `breakwater`, `stern`, `aft`, `haddock`.
 Also `--examine=radar|ecdis|conning|ais|load` (lean in to a screen), `--retro=off|crisp|ps1|chunky`, `--size=1280x720`,
 `--weather=fair|cloudy|rain|showers|gale|storm|thunder|fog`, `--wipers=auto|off|intermittent|slow|fast`,
 `--greenwater=2 [--greenat=40]` (put a sea that many metres over the forecastle bulwark, N frames before the shot),
-`--spray=1 [--sprayat=12]` (throw bow spray that many frames before the shot). A later flag overrides an earlier one.
+`--spray=1 [--sprayat=12]` (throw bow spray that many frames before the shot),
+`--lashings=1 [--lashat=20]` (wear the tallest exposed stack's lashings that much; 1 sends it over the side),
+`--roll=28 [--rollat=60]` (heel her that many degrees, N frames before the shot). A later flag overrides an earlier one.
 
 ## Layout
 
 ```
-src/Sim/      pure C# simulation: ship dynamics, waves and sea state, weather and forecasts, bow spray, green water and lashings, wipers, hull motion, cargo, hydrostatics, traffic, geo, clock, saves (no Godot)
+src/Sim/      pure C# simulation: ship dynamics, waves and sea state, weather and forecasts, bow spray, green water and lashings, wipers, hull motion and parametric roll, cargo, hydrostatics, traffic, geo, clock, saves (no Godot)
 src/Game/     Godot nodes: ship controller, world anchor, ship builder, ocean, sky, rain, spray, deck water, wipers, weather audio, traffic, player, crew, Haddock, HUD, horn, retro view
 src/Game/Instruments/  the bridge screens: radar, ECDIS, conning, AIS, load/stability, pixel font
 shaders/      ocean, sky (clouds, lightning), rain drops, window glass (rain, wipers), deck water, retro dither

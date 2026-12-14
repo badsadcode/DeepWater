@@ -47,6 +47,10 @@ public partial class WeatherAudio : AudioStreamPlayer
     private float _slamAge = 99, _slamAmp, _slamFreq, _slamPhase, _slamBrown;
     private float _wiper, _sWiper, _wiperWater, _motorPhase, _clunk, _clunkPhase;
 
+    // Heavy rolling: the hull groans at the end of each big roll.
+    private float _groanAge = 99, _groanAmp, _groanPhase, _groanLow, _groanBand;
+    private double _lastRollRate;
+
     // Containers going over: a steel crash, a scrape, and (later) the splash.
     private float _crashAge = 99, _crashAmp, _crashBrown;
     private readonly float[] _crashPhase = new float[4];
@@ -109,6 +113,15 @@ public partial class WeatherAudio : AudioStreamPlayer
 
     public override void _Process(double delta)
     {
+        // The end of a big roll: the rate changes sign while she's well over.
+        double rate = _ship.Motion.RollRate, roll = Math.Abs(_ship.Motion.Roll);
+        if (Math.Sign(rate) != Math.Sign(_lastRollRate) && roll > SeaFrame.Rad(12))
+        {
+            _groanAge = 0;
+            _groanAmp = Mathf.Clamp((float)((roll - SeaFrame.Rad(12)) / SeaFrame.Rad(18)), 0.15f, 1);
+        }
+        _lastRollRate = rate;
+
         var w = _ship.WeatherNow;
         var s = _ship.State;
 
@@ -159,7 +172,7 @@ public partial class WeatherAudio : AudioStreamPlayer
             float aIndoor = 1 - Mathf.Exp(-Mathf.Tau * 280 / MixRate);
 
             float thunder = ThunderSample(dt) + CrashSample(dt);
-            float ship = SlamSample(dt) + WiperSample(dt);
+            float ship = SlamSample(dt) + WiperSample(dt) + GroanSample(dt);
             if (_rushAge < 6) _rushAge += dt;
             var frame = _frame;
             for (int c = 0; c < 2; c++)
@@ -246,6 +259,27 @@ public partial class WeatherAudio : AudioStreamPlayer
         float splashT = t - 2.1f;
         float splash = splashT > 0 ? _crashBrown * 1.6f * (1 - Mathf.Exp(-splashT / 0.02f)) * Mathf.Exp(-splashT / 0.7f) : 0;
         return (sum * hit + scrape + splash) * _crashAmp;
+    }
+
+    /// <summary>
+    /// A big ship at the end of a heavy roll: a long, low groan of steel working, sliding down in pitch,
+    /// with a dry creak on top. Heard everywhere aboard, indoors most of all, so it goes in with the ship sounds.
+    /// </summary>
+    private float GroanSample(float dt)
+    {
+        if (_groanAge > 3) return 0;
+        _groanAge += dt;
+        float t = _groanAge;
+        float freq = 48 - 10 * Mathf.Clamp(t / 2.5f, 0, 1);
+        _groanPhase += Mathf.Tau * freq * dt;
+        // A resonant band of noise around the groan frequency, plus the tone itself.
+        float f = 2 * Mathf.Sin(Mathf.Pi * freq / MixRate);
+        float high = Noise() - _groanLow - 0.15f * _groanBand;
+        _groanBand += f * high;
+        _groanLow += f * _groanBand;
+        float env = Mathf.Clamp(t / 0.6f, 0, 1) * Mathf.Exp(-Mathf.Max(0, t - 0.6f) / 0.8f);
+        float creak = Noise01() < 0.02f * env ? Noise() * 0.5f : 0;
+        return (Mathf.Sin(_groanPhase) * 0.35f + _groanBand * 0.08f + creak) * env * _groanAmp;
     }
 
     /// <summary>A slam: a low, fast-decaying boom with some rumble, the hull ringing for a moment.</summary>
