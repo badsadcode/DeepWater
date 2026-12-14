@@ -27,9 +27,17 @@ public partial class SprayView : Node3D
         _ship = ship;
         _sky = sky;
         ship.SprayBurst += Burst;
+        ship.GreenSea += OnGreenSea;
     }
 
-    public override void _ExitTree() => _ship.SprayBurst -= Burst;
+    public override void _ExitTree()
+    {
+        _ship.SprayBurst -= Burst;
+        _ship.GreenSea -= OnGreenSea;
+    }
+
+    /// <summary>A sea coming over the bulwark throws everything it has into the air too.</summary>
+    private void OnGreenSea(double rate) => Burst(1);
 
     public override void _Ready()
     {

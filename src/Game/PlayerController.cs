@@ -125,6 +125,14 @@ public partial class PlayerController : CharacterBody3D
             velocity.X = Mathf.MoveToward(velocity.X, 0, 20 * dt);
             velocity.Z = Mathf.MoveToward(velocity.Z, 0, 20 * dt);
         }
+        else if (_swept > 0)
+        {
+            // Off your feet: you go where the water goes until it lets you get up again.
+            _swept -= dt;
+            var (_, flow) = _ship.DeckWaterAt(Position);
+            velocity.X = Mathf.MoveToward(velocity.X, flow.X * 0.85f, 12 * dt);
+            velocity.Z = Mathf.MoveToward(velocity.Z, flow.Y * 0.85f, 12 * dt);
+        }
         else
         {
             var input = Input.GetVector(Controls.Left, Controls.Right, Controls.Forward, Controls.Back);
@@ -133,6 +141,7 @@ public partial class PlayerController : CharacterBody3D
             velocity.X = Mathf.MoveToward(velocity.X, dir.X * speed, speed * 8 * dt);
             velocity.Z = Mathf.MoveToward(velocity.Z, dir.Z * speed, speed * 8 * dt);
             if (IsOnFloor() && Input.IsActionJustPressed(Controls.Jump)) velocity.Y = JumpSpeed;
+            Wade(ref velocity, dt);
         }
 
         Velocity = velocity;
@@ -140,6 +149,27 @@ public partial class PlayerController : CharacterBody3D
 
         // Safety net while the ship is a greybox: anyone who falls overboard is fished out onto the bridge.
         if (Position.Y < -2) Position = ShipLayout.HelmPosition + new Vector3(0, 0.2f, 2);
+    }
+
+    private float _swept;
+
+    /// <summary>
+    /// Green water on deck: knee-deep water drags you along with it, and a fast, deep sheet takes your
+    /// feet away for a couple of seconds. The rails keep you aboard; your dignity is on its own.
+    /// </summary>
+    private void Wade(ref Vector3 velocity, float dt)
+    {
+        var (depth, flow) = _ship.DeckWaterAt(Position);
+        if (depth < 0.05f) return;
+        var water = new Vector3(flow.X, 0, flow.Y);
+        float pull = Mathf.Clamp(depth * 2.5f, 0, 1) * (1 - Mathf.Exp(-14 * dt));
+        velocity.X += (water.X - velocity.X) * pull;
+        velocity.Z += (water.Z - velocity.Z) * pull;
+        if (depth > 0.35f && water.Length() > 2.5f)
+        {
+            _swept = 1.8f;
+            Notifications.Post("Knocked off your feet by green water. Keep off the foredeck in this. The bosun would like a word.");
+        }
     }
 
     public override void _Process(double delta)

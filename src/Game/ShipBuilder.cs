@@ -18,7 +18,7 @@ public partial class ShipBuilder : Node3D
     public ShaderMaterial WindowGlass => _windowGlass;
 
     /// <summary>Exterior surfaces that get darker and glossier in the rain, with their dry colour and roughness.</summary>
-    private static readonly string[] Exterior = { "deck", "hatch", "containers", "hull", "house", "rail", "stair", "grating", "bollard", "fitting", "lifeboat", "funnel" };
+    private static readonly string[] Exterior = { "deck", "hatch", "containers", "hull", "house", "rail", "stair", "grating", "bollard", "fitting", "lifeboat", "funnel", "bulwark", "breakwater" };
     private readonly Dictionary<StandardMaterial3D, (Color Albedo, float Roughness)> _dry = new();
     private float _appliedWetness = -1;
 
@@ -140,6 +140,58 @@ public partial class ShipBuilder : Node3D
         Collider(mid + Vector3.Up * 0.6f, new Vector3(0.1f, 1.2f, len), basis);
     }
 
+    /// <summary>
+    /// An upright plate standing on the line a→b (bottom edge), <paramref name="height"/> tall: bulwarks,
+    /// the breakwater. Collides unless told not to.
+    /// </summary>
+    private void Plate(Vector3 a, Vector3 b, float height, float thickness, Material material, bool collide = true)
+    {
+        var d = b - a;
+        float len = new Vector2(d.X, d.Z).Length();
+        if (len < 0.05f) return;
+        var basis = new Basis(Vector3.Up, Mathf.Atan2(d.X, d.Z));
+        var centre = (a + b) / 2 + Vector3.Up * (height / 2);
+        var size = new Vector3(thickness, height, len + thickness);
+        AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size }, MaterialOverride = material, Transform = new Transform3D(basis, centre) });
+        if (collide) Collider(centre, size, basis);
+    }
+
+    /// <summary>
+    /// The breakwater: a V of plating ahead of bay 1, point forward, with stays behind it. It's what
+    /// stands between a green sea and the front row of boxes.
+    /// </summary>
+    private void BuildBreakwater()
+    {
+        float deck = ShipLayout.MainDeck, h = ShipLayout.BreakwaterHeight;
+        var plate = Mat("breakwater", new Color(0.8f, 0.82f, 0.8f), 0.75f);
+        foreach (var (p, q) in ShipLayout.Breakwater)
+        {
+            var a = new Vector3(p.X, deck, p.Y);
+            var b = new Vector3(q.X, deck, q.Y);
+            Plate(a, b, h, 0.25f, plate);
+            // Stays: triangular brackets on the aft side, every couple of metres.
+            var along = (b - a).Normalized();
+            var aft = new Vector3(along.Z, 0, -along.X);
+            if (aft.Z < 0) aft = -aft;
+            var basis = new Basis(Vector3.Up, Mathf.Atan2(along.X, along.Z));
+            float len = (b - a).Length();
+            for (float s = 1.2f; s < len - 0.5f; s += 2.4f)
+            {
+                var foot = a + along * s;
+                for (int k = 0; k < 3; k++) // a stepped wedge: tall near the plate, short further aft
+                {
+                    float hh = h * (0.85f - 0.28f * k);
+                    AddChild(new MeshInstance3D
+                    {
+                        Mesh = new BoxMesh { Size = new Vector3(0.6f, hh, 0.12f) },
+                        MaterialOverride = plate,
+                        Transform = new Transform3D(basis, foot + aft * (0.45f + 0.55f * k) + Vector3.Up * (hh / 2)),
+                    });
+                }
+            }
+        }
+    }
+
     /// <summary>A walkable ramp from a to b (bottom centre points), with visual steps on top.</summary>
     private void Stair(Vector3 a, Vector3 b, float width)
     {
@@ -239,13 +291,22 @@ public partial class ShipBuilder : Node3D
         deckBody.AddChild(new CollisionShape3D { Shape = new ConvexPolygonShape3D { Points = points.ToArray() } });
         AddChild(deckBody);
 
-        // Bulwark rails all the way round, transom included.
+        // Rails all the way round, transom included; on the forecastle, a solid bulwark instead.
+        var bulwark = Mat("bulwark", new Color(0.72f, 0.74f, 0.72f), 0.8f);
         for (int i = 0; i < outline.Count; i++)
         {
             var p = outline[i];
             var q = outline[(i + 1) % outline.Count];
-            Railing(new Vector3(p.X * 0.995f, deck, p.Y), new Vector3(q.X * 0.995f, deck, q.Y));
+            var a = new Vector3(p.X * 0.995f, deck, p.Y);
+            var b = new Vector3(q.X * 0.995f, deck, q.Y);
+            if (p.Y < ShipLayout.ForecastleAft && q.Y < ShipLayout.ForecastleAft)
+            {
+                Plate(a, b, ShipLayout.BulwarkHeight, 0.2f, bulwark);
+                Plate(a + Vector3.Up * ShipLayout.BulwarkHeight, b + Vector3.Up * ShipLayout.BulwarkHeight, 0.08f, 0.35f, bulwark, collide: false);
+            }
+            else Railing(a, b);
         }
+        BuildBreakwater();
 
         // Hatch covers per bay, leaving 1.2 m cross-deck passages between bays.
         var hatch = Mat("hatch", new Color(0.24f, 0.33f, 0.3f));

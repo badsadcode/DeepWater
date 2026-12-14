@@ -32,6 +32,10 @@ Where the crew and the cat come from: [`docs/ASSETS.md`](docs/ASSETS.md)
 | **Rain, wipers off** | **Wipers on slow (the top fringe is out of the blade's reach)** |
 | ![Wipers off](docs/screens/wipers_off.webp) | ![Wipers slow](docs/screens/wipers_slow.webp) |
 
+| **Green water: a storm sea coming over the forecastle** | **…and piling up against the breakwater** |
+|---|---|
+| ![Green water over the bow](docs/screens/green_bow.webp) | ![Green water at the breakwater](docs/screens/green_breakwater.webp) |
+
 *(Greybox. Rendered headless with Godot's software OpenGL fallback; the real renderer looks better.)*
 
 ## What's here (first playable)
@@ -60,7 +64,7 @@ with 2,500-odd boxes on deck, a crew of five and **Haddock**, the ship's cat.
   horizon. Close-quarters situations sound the CPA alarm and drop time compression.
 - **"Modernized PS1" picture**: modern lighting and PBR at ~360 lines with 15-bit dithered colour,
   point-sampled procedural textures (corrugated boxes, rust streaks, deck plating). F7 cycles modes.
-- **Weather**: a whole voyage's worth of fronts, showers, gales, thunderstorms and fog, rolling in and
+- **Weather**: a whole voyage's worth of fronts, showers, gales (the odd one building to a storm), thunderstorms and fog, rolling in and
   out on their own schedule. Wind-driven rain that never falls indoors, rain beading and running down the
   bridge windows, wet decks going glossy, whitecaps, clouds drifting downwind, lightning flickering
   inside distant clouds, fog that swallows the bow. Synthesised wind, rain and thunder, muffled once
@@ -68,6 +72,12 @@ with 2,500-odd boxes on deck, a crew of five and **Haddock**, the ship's cat.
 - **Spray over the bow**: steam into a head sea and the bow slams. Spray goes up off the flare and
   streams aft on the wind, and a thud comes up through the steel. In a force 6 that happens about once a
   minute; in a gale, on most waves. Only a really big slam in a gale gets salt as far as the bridge windows.
+- **Green water**: in a storm at sea speed, the sea comes over the forecastle bulwark as solid
+  water: a couple of hundred tonnes at a time. It floods the forecastle, piles up against the
+  breakwater, runs aft along the walkways and pours back over the side. The deck water is simulated
+  (a shallow-water grid), so it runs aft when the bow lifts and to leeward on a roll. Stand in it
+  and it drags you along. Stand in a big one and it knocks you off your feet. Slow down and it stops:
+  the bow wave and the pile-up against the flare both grow with speed. Deck crew go inside at force 8.
 - **Wipers**: straight-line wipers on every front window, run from the switch on the console (E:
   auto / off / intermittent / slow / fast). Auto follows the rain and spray. The blades clear a strip
   that beads up again as the rain refills it. You can hear the motors, the swish and the clunk.
@@ -119,19 +129,20 @@ Screenshots from the command line (handy for reviews, and for whichever AI inher
 godot --path . -- --shot=bridge.png --view=wing --time=03:47 --frames=90
 ```
 
-Views: `bridge`, `helm`, `wing`, `deck`, `bow`, `fore`, `stern`, `aft`, `haddock`.
+Views: `bridge`, `helm`, `wing`, `deck`, `bow`, `fore`, `windlass`, `breakwater`, `stern`, `aft`, `haddock`.
 Also `--examine=radar|ecdis|conning|ais|load` (lean in to a screen), `--retro=off|crisp|ps1|chunky`, `--size=1280x720`,
-`--weather=fair|cloudy|rain|showers|gale|thunder|fog`, `--wipers=auto|off|intermittent|slow|fast`,
+`--weather=fair|cloudy|rain|showers|gale|storm|thunder|fog`, `--wipers=auto|off|intermittent|slow|fast`,
+`--greenwater=2 [--greenat=40]` (put a sea that many metres over the forecastle bulwark, N frames before the shot),
 `--spray=1 [--sprayat=12]` (throw bow spray that many frames before the shot). A later flag overrides an earlier one.
 
 ## Layout
 
 ```
-src/Sim/      pure C# simulation: ship dynamics, waves and sea state, weather and forecasts, bow spray, wipers, hull motion, cargo, hydrostatics, traffic, geo, clock, saves (no Godot)
-src/Game/     Godot nodes: ship controller, world anchor, ship builder, ocean, sky, rain, spray, wipers, weather audio, traffic, player, crew, Haddock, HUD, horn, retro view
+src/Sim/      pure C# simulation: ship dynamics, waves and sea state, weather and forecasts, bow spray, green water, wipers, hull motion, cargo, hydrostatics, traffic, geo, clock, saves (no Godot)
+src/Game/     Godot nodes: ship controller, world anchor, ship builder, ocean, sky, rain, spray, deck water, wipers, weather audio, traffic, player, crew, Haddock, HUD, horn, retro view
 src/Game/Instruments/  the bridge screens: radar, ECDIS, conning, AIS, load/stability, pixel font
-shaders/      ocean, sky (clouds, lightning), rain drops, window glass (rain, wipers), retro dither
-tests/        xUnit tests for src/Sim (75 of them, run headless)
+shaders/      ocean, sky (clouds, lightning), rain drops, window glass (rain, wipers), deck water, retro dither
+tests/        xUnit tests for src/Sim (83 of them, run headless)
 tools/assets/ generate.sh + the crew faction file: regenerates NPC GLBs from BadCharacters / BadZoo
 assets/generated/  the generated GLBs (+ recipes), committed so the game opens without Node.js
 docs/         design brief, architecture, asset pipeline

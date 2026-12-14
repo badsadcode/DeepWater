@@ -21,7 +21,7 @@ namespace DeepWater.Game;
 ///   │           │   ├─ SkyAndSun, Ocean, Traffic
 ///   │           └─ Ship (ShipBuilder)     static, at the origin: hull, house, bridge, cargo
 ///   │               ├─ HelmStation, Horn, Instruments (5 screens)
-///   │               ├─ Wipers (blades + console switch), BowSpray
+///   │               ├─ Wipers (blades + console switch), BowSpray, DeckWater (green water)
 ///   │               ├─ crew…, Haddock
 ///   │               └─ Player
 ///   ├─ WeatherAudio               wind, rain, thunder (muffled indoors)
@@ -71,6 +71,9 @@ public partial class Main : Node
         var spray = new SprayView();
         spray.Bind(ship, sky);
         model.AddChild(spray);
+        var deckWater = new DeckWaterView();
+        deckWater.Bind(ship);
+        model.AddChild(deckWater);
         var instruments = new BridgeInstruments();
         instruments.Bind(ship, sky);
         model.AddChild(instruments);
@@ -97,6 +100,9 @@ public partial class Main : Node
         model.AddChild(new CrewMember(Crew + "005_cook-lowpoly.glb", "Cook Lowpoly", "Drink",
             new[] { new Vector3(-5, deck, 139) }, 0,
             "Fish on Friday. If someone catches one.", "Haddock gets the scraps. Haddock is not a fish, before you ask."));
+        // Deck work stops in a gale: everyone on the main deck goes inside until it blows through.
+        foreach (var crew in model.GetChildren().OfType<CrewMember>().Where(c => c.Position.Y < bridge - 1))
+            crew.OffDeck = () => _ship.WeatherNow.Beaufort >= 8;
 
         var rain = new RainView();
         rain.Bind(ship, sky);
@@ -137,9 +143,10 @@ public partial class Main : Node
     private RetroView _retro = null!;
     private ShipController _ship = null!;
     private ShipBuilder _model = null!;
+    private bool _crewInside;
 
     private static readonly WeatherKind?[] WeatherCycle =
-        { null, WeatherKind.Fair, WeatherKind.Cloudy, WeatherKind.Rain, WeatherKind.Showers, WeatherKind.Gale, WeatherKind.Thunder, WeatherKind.Fog };
+        { null, WeatherKind.Fair, WeatherKind.Cloudy, WeatherKind.Rain, WeatherKind.Showers, WeatherKind.Gale, WeatherKind.Storm, WeatherKind.Thunder, WeatherKind.Fog };
 
     public override void _UnhandledInput(InputEvent e) => _player.HandleInput(e);
 
@@ -158,6 +165,14 @@ public partial class Main : Node
             Notifications.Post(_ship.WeatherOverride is { } k ? $"Weather held: {k} (F8 to change, test only)" : "Weather: following the forecast");
         }
         _model.SetWeather((float)_ship.Wetness);
+        bool heavy = _ship.WeatherNow.Beaufort >= 8;
+        if (heavy != _crewInside)
+        {
+            _crewInside = heavy;
+            Notifications.Post(heavy
+                ? "Bosun Vertex: “Right, everyone off the deck till this blows through. Lashings can wait. So can the rust.”"
+                : "Bosun Vertex: “Weather's easing. Back to it, lads.”");
+        }
         if (Input.IsActionJustPressed(Controls.TimeFaster)) _ship.Clock.Faster();
         if (Input.IsActionJustPressed(Controls.TimeSlower)) _ship.Clock.Slower();
     }

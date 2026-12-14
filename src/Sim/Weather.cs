@@ -1,7 +1,8 @@
 namespace DeepWater.Sim;
 
 /// <summary>What the sky is doing, broadly. Drives the forecast wording and the shape of each spell.</summary>
-public enum WeatherKind { Fair, Cloudy, Rain, Showers, Gale, Thunder, Fog }
+/// <summary>Kinds of spell. Storm (force 10) only ever grows out of a gale: rare, and the reason to slow down.</summary>
+public enum WeatherKind { Fair, Cloudy, Rain, Showers, Gale, Thunder, Fog, Storm }
 
 /// <summary>
 /// The weather at one moment. Wind direction is where it blows FROM (nautical radians), speed is the
@@ -130,6 +131,8 @@ public sealed class WeatherTimeline
         WeatherKind.Gale => new(windFrom, rng.Range(17.5, 24.0), 0.95, rng.Range(0.3, 0.6), 10_000, 0),
         WeatherKind.Thunder => new(windFrom, rng.Range(10.0, 17.0), 0.85, rng.Range(0.8, 1.0), 15_000, rng.Range(0.5, 1.0)),
         WeatherKind.Fog => new(windFrom, rng.Range(1.0, 4.5), 0.6, 0, rng.Range(200, 900), 0),
+        // Spume and driving rain: visibility goes to a few kilometres even without fog.
+        WeatherKind.Storm => new(windFrom, rng.Range(24.5, 28.5), 1, rng.Range(0.5, 0.8), 5_000, 0),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -143,7 +146,8 @@ public sealed class WeatherTimeline
         [WeatherKind.Fair] = new[] { (WeatherKind.Fair, 1.0), (WeatherKind.Cloudy, 3.0), (WeatherKind.Fog, 1.0) },
         [WeatherKind.Cloudy] = new[] { (WeatherKind.Fair, 2.0), (WeatherKind.Rain, 3.0), (WeatherKind.Showers, 1.0), (WeatherKind.Fog, 0.5) },
         [WeatherKind.Rain] = new[] { (WeatherKind.Showers, 2.0), (WeatherKind.Gale, 1.5), (WeatherKind.Cloudy, 1.0) },
-        [WeatherKind.Gale] = new[] { (WeatherKind.Showers, 2.0), (WeatherKind.Rain, 1.0) },
+        [WeatherKind.Gale] = new[] { (WeatherKind.Showers, 2.0), (WeatherKind.Rain, 1.0), (WeatherKind.Storm, 0.5) },
+        [WeatherKind.Storm] = new[] { (WeatherKind.Gale, 2.0), (WeatherKind.Showers, 1.0) },
         [WeatherKind.Showers] = new[] { (WeatherKind.Fair, 2.0), (WeatherKind.Cloudy, 2.0), (WeatherKind.Thunder, 0.7), (WeatherKind.Rain, 0.8) },
         [WeatherKind.Thunder] = new[] { (WeatherKind.Showers, 2.0), (WeatherKind.Cloudy, 1.0) },
         [WeatherKind.Fog] = new[] { (WeatherKind.Fair, 1.5), (WeatherKind.Cloudy, 1.5) },
@@ -155,6 +159,7 @@ public sealed class WeatherTimeline
         WeatherKind.Cloudy => (6, 18),
         WeatherKind.Rain => (5, 14),
         WeatherKind.Gale => (6, 20),
+        WeatherKind.Storm => (3, 10),
         WeatherKind.Showers => (6, 20),
         WeatherKind.Thunder => (2, 6),
         WeatherKind.Fog => (3, 10),

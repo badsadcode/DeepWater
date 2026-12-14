@@ -67,6 +67,7 @@ Consequences to keep in mind:
 6. `TrafficSim.Step` moves the other ships; `WatchTraffic` raises CPA alarms.
 7. `StepSpray`: bow slams (`BowSpray`, sim time), spray in flight towards the bridge, spume, the water
    landing on the windows, and the wipers (`Wipers`, real time, so they don't go cartoon-fast at ×60).
+8. `StepGreenWater`: the sea against the forecastle and the deck-water grid (see "Weather on screen").
 
 Anything that needs the player's attention calls `Clock.DropToNormal(reason)`. Today: taking the
 helm, arriving at a skip time, a new ship coming inside 1 nm CPA within 12 minutes, and visibility
@@ -179,6 +180,28 @@ maps, are point-sampled, and are mapped triplanar in object space, so the greybo
   `ShipController.GlassWetness` beads up within seconds of rain; spume and spray add `WindowSalt`.
   Each drop is drawn as a tiny lens: a dark rim and a glint. Without that, drops against a bright sky
   vanish at 360 lines.
+- **Green water** (`BowSea`, `DeckWater` in Sim; `ShipLayout.ForedeckWater`, `DeckWaterView` in Game):
+  - *When*: `BowSea.LevelAboveDeck` gives the sea against the hull at a deck-edge point, relative to the
+    deck: wave height × dynamic swell-up (up to ~1.4 at the stem at sea speed) + the stem wave
+    (0.6·U²/2g, fading over 25 m aft) − where the deck is (heave, pitch and roll, static sinkage and trim
+    included). Calibrated against the sea model in a test: no green water in a force 7 or a gale
+    at 17 kn, about 48 an hour in a storm (force 10) at 17 kn, and none in that same storm at 8 kn.
+    Storm is a weather kind that only grows out of a gale.
+  - *Where it goes*: `DeckWater` is a shallow-water "virtual pipes" grid, 1 m cells over the foredeck
+    (50 × 52). Cells are deck, solid (hatch covers with boxes, windlasses, the breakwater) or sea. Sea
+    cells along the hull get their level from `BowSea` each frame. Water crosses the bulwark (1.3 m
+    on the forecastle, a 0.15 m toe plate under the open rails aft of it) at weir rate, and freeing
+    ports drain at deck level when the sea is lower. The deck's tilt in the gravity frame is part of
+    each cell's level, so pitch and roll move the water. It sub-steps at 25 ms, runs only at ×5 or less,
+    and doesn't run at all while the deck is dry and the sea is half a metre or more below the top of the bulwark.
+  - *On screen*: a grid mesh whose vertex shader (`deck_water.gdshader`) lifts each vertex by its
+    cell's depth from a float texture, with sea cells overtopping the bulwark lifted to the sea's level,
+    so a sheet of water pours in. The overtopping height is spread two cells outward so the hull's diagonal
+    staircase doesn't draw as spikes. Speed and thinness become white foam.
+  - *Consequences*: the first green sea in 20 minutes posts a warning and drops time compression.
+    The player is dragged by knee-deep water and knocked off their feet by a deep, fast one. Deck crew
+    go inside from force 8. Each green sea also throws a spray burst, a hull thud, and a roar of water
+    whose loudness depends on how far you are from the bow.
 - **Wipers** (`Wipers` in Sim, `BridgeWipers` in Game): straight-line wipers, the ship kind, where a
   vertical blade slides along a rail across the pane. One switch runs all twelve front panes. `Wipers.Clear`
   is a 32-bin strip saying how recently each part of a pane was wiped. The glass shader gets it as
@@ -211,7 +234,7 @@ Input: the 3D world sits inside a SubViewport, so `Main._UnhandledInput` hands e
 Mapped from the design brief, roughly in order:
 
 1. **Bridge, part two**: ~~instrument screens~~ (done), then a telegraph and wheel you can grab, an overhead panel (lights, horn button, the wiper switch moved up there), and coastlines on the ECDIS.
-2. **Weather, part two**: ~~rain, fog, wind sound, thunder, spray over the bow, wipers~~ (done); next, green water over the foredeck, rain on the deck (splashes, puddles), fog signals from other ships, ice and sea smoke for the northern routes.
+2. **Weather, part two**: ~~rain, fog, wind sound, thunder, spray over the bow, wipers, green water~~ (done); next, lashing damage and lost boxes in green water, parametric roll, rain on the deck (splashes, puddles), fog signals from other ships, ice and sea smoke for the northern routes.
 3. **Traffic, part two**: ~~AIS ships, radar targets, CPA alarms~~ (done); next, COLREGS behaviour (they give way too), VHF calls, fishing fleets.
 4. **Interiors**: accommodation (cabin, galley, mess, lounge), engine room (with the water-exclusion mask), ladders using BadCharacters' `LadderUp/Down`.
 5. **Ports**: berth approach, tugs, mooring lines, then crane → tractor → reach stacker, all writing to `CargoPlan`.

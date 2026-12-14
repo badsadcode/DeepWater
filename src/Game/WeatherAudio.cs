@@ -47,6 +47,10 @@ public partial class WeatherAudio : AudioStreamPlayer
     private float _slamAge = 99, _slamAmp, _slamFreq, _slamPhase, _slamBrown;
     private float _wiper, _sWiper, _wiperWater, _motorPhase, _clunk, _clunkPhase;
 
+    // Green water: the roar of a sea across the foredeck.
+    private float _rushAge = 99, _rushAmp;
+    private readonly float[] _rushLp = new float[2];
+
     public void Bind(ShipController ship, PlayerController player, SkyAndSun sky)
     {
         _ship = ship;
@@ -63,6 +67,16 @@ public partial class WeatherAudio : AudioStreamPlayer
             _slamAge = 0;
             _slamAmp = 0.25f + 0.55f * (float)strength;
             _slamFreq = 34 + 12 * Noise01();
+        };
+        ship.GreenSea += _ =>
+        {
+            _slamAge = 0;
+            _slamAmp = 1;
+            _slamFreq = 30;
+            _rushAge = 0;
+            // Loud on the foredeck, a distant roar from the bridge 250 m aft.
+            float fromBow = Mathf.Abs(_player.GlobalPosition.Z + ShipLayout.HalfLength);
+            _rushAmp = Mathf.Clamp(1.2f / (1 + fromBow / 35), 0.12f, 1.1f);
         };
     }
 
@@ -128,6 +142,7 @@ public partial class WeatherAudio : AudioStreamPlayer
 
             float thunder = ThunderSample(dt);
             float ship = SlamSample(dt) + WiperSample(dt);
+            if (_rushAge < 6) _rushAge += dt;
             var frame = _frame;
             for (int c = 0; c < 2; c++)
             {
@@ -149,8 +164,17 @@ public partial class WeatherAudio : AudioStreamPlayer
                 _click[c] *= 0.86f;
                 float rainSound = (hiss + _click[c] * 0.5f) * _sRainAmp;
 
+                // Green water: a roar of broken water, swelling fast and draining away over seconds.
+                float rush = 0;
+                if (_rushAge < 6)
+                {
+                    _rushLp[c] += 0.12f * (n - _rushLp[c]);
+                    float env = (1 - Mathf.Exp(-_rushAge / 0.15f)) * Mathf.Exp(-_rushAge / 1.6f);
+                    rush = (_rushLp[c] * 2.2f + n * 0.25f) * env * _rushAmp;
+                }
+
                 // Indoors: through a steel wall and double glazing, only the low end gets in.
-                float outside = windSound + rainSound + thunder;
+                float outside = windSound + rainSound + thunder + rush;
                 _indoorLp1[c] += aIndoor * (outside - _indoorLp1[c]);
                 _indoorLp2[c] += aIndoor * (_indoorLp1[c] - _indoorLp2[c]);
                 float inside = _indoorLp2[c] * 0.55f + rainSound * 0.06f; // a little patter on the glass

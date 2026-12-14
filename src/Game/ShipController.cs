@@ -100,6 +100,28 @@ public partial class ShipController : Node
     /// <summary>Spray-throwing slams at the bow since the voyage (session) began.</summary>
     public int Slams { get; private set; }
 
+    // ---- green water
+
+    /// <summary>Water on the foredeck: a shallow-water grid over the forecastle and the first bays (see ShipLayout.ForedeckWater).</summary>
+    public DeckWater DeckWater { get; } = ShipLayout.ForedeckWater();
+
+    /// <summary>The sea just came over the bow as solid water: m³ per second at the start of the episode.</summary>
+    public event Action<double>? GreenSea;
+
+    /// <summary>Ship's attitude against the calm design waterline, static and dynamic together.</summary>
+    public HullAttitude Attitude { get; private set; }
+
+    /// <summary>Green seas shipped this session (episodes, not waves of water inside one).</summary>
+    public int GreenSeas { get; private set; }
+
+    private int[] _edgeSea = Array.Empty<int>();
+    private bool _shipping;
+    private double _lastGreenWarning = double.NegativeInfinity;
+
+    /// <summary>Testing: dump this much sea over the forecastle bulwark (DevShots --greenwater).</summary>
+    public void DebugGreenWater(double metresOver) => _debugSurge = metresOver;
+    private double _debugSurge;
+
     /// <summary>Testing: throw spray as if the bow had just slammed (DevShots --spray).</summary>
     public void DebugSpray(double strength) => SprayBurst?.Invoke(strength);
 
@@ -269,8 +291,66 @@ public partial class ShipController : Node
         double pitch = Motion.Pitch + Math.Atan2(Condition.Trim, Hull.Length);
         double heave = Motion.Heave - Condition.Sinkage(Hull);
         Pose = new Transform3D(GodotSea.Attitude(State.Heading, pitch, Motion.Roll), new Vector3(0, (float)heave, 0));
+        Attitude = new HullAttitude(heave, pitch, Motion.Roll);
 
         StepSpray(delta, sim);
+        StepGreenWater(sim);
+    }
+
+    /// <summary>
+    /// The sea against the forecastle, water on deck, and the warning the first time she ships it.
+    /// Sim time, but only at up to ×5: beyond that a step jumps whole waves, so the deck just drains.
+    /// (DeckWater sub-steps internally, so a long frame at ×1 is fine.)
+    /// </summary>
+    private void StepGreenWater(double sim)
+    {
+        if (sim <= 0) return;
+        // Ask the clock, not the frame time: a slow machine at ×1 still gets green water.
+        if (Clock.Rate > 5 || sim > 0.5)
+        {
+            DeckWater.Clear();
+            _shipping = false;
+            return;
+        }
+        if (_edgeSea.Length == 0) _edgeSea = DeckWater.EdgeSeaCells().Where(c => c / DeckWater.Width < DeckWater.Height - 1).ToArray();
+
+        double highest = double.MinValue;
+        foreach (int c in _edgeSea)
+        {
+            var p = ShipLayout.WaterCellCentre(c % DeckWater.Width, c / DeckWater.Width);
+            double level = BowSea.LevelAboveDeck(Waves, Hull, State, Attitude, Clock.Seconds, -p.Y, p.X, ShipLayout.MainDeck);
+            if (_debugSurge > 0 && p.Y < ShipLayout.ForecastleAft) level = Math.Max(level, _debugSurge + ShipLayout.BulwarkHeight - 0.03 * (p.Y + ShipLayout.HalfLength));
+            DeckWater.SeaLevel[c] = level;
+            highest = Math.Max(highest, level - DeckWater.Sill[c]);
+        }
+        _debugSurge = Math.Max(0, _debugSurge - sim * 1.2); // a test surge rises and falls over a second or two
+
+        // Nothing aboard and the sea nowhere near the top of the bulwark: nothing to simulate.
+        if (highest < -0.5 && DeckWater.Volume <= 0) return;
+        DeckWater.Step(sim, -Math.Sin(Attitude.Roll), -Math.Sin(Attitude.Pitch));
+
+        double rate = DeckWater.ShippedLastStep / sim;
+        if (!_shipping && rate > 15)
+        {
+            _shipping = true;
+            GreenSeas++;
+            GreenSea?.Invoke(rate);
+            if (Clock.Seconds - _lastGreenWarning > 1200)
+            {
+                _lastGreenWarning = Clock.Seconds;
+                Clock.DropToNormal("Green water over the bow");
+                Notifications.Post("Shipping green water over the bow. Reduce speed, or bring the sea fine on the bow. Keep off the foredeck.");
+            }
+        }
+        else if (_shipping && rate < 1) _shipping = false;
+    }
+
+    /// <summary>Water depth (m) and its flow (ship-local x/z, m/s) at a point on the foredeck; zero elsewhere.</summary>
+    public (float Depth, Vector2 Flow) DeckWaterAt(Vector3 shipLocal)
+    {
+        int c = ShipLayout.WaterCellAt(shipLocal);
+        if (c < 0) return (0, Vector2.Zero);
+        return ((float)DeckWater.Depth[c], new Vector2((float)DeckWater.FlowX[c], (float)DeckWater.FlowY[c]));
     }
 
     /// <summary>
@@ -337,6 +417,7 @@ public partial class ShipController : Node
         _override = null;
         StartWeather(save.SeaSeed); // weather is a function of seed and time: nothing else to restore
         StartTraffic(); // traffic isn't saved: a fresh set of ships is generated around wherever you are
+        DeckWater.Clear();
         RefreshCondition();
     }
 

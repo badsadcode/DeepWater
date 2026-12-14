@@ -108,7 +108,7 @@ public partial class BridgeHud : CanvasLayer
             $"{Forecast.Compass(_ship.WeatherNow.WindFrom)} {_ship.WeatherNow.Beaufort}   cloud {_ship.WeatherNow.Cloud * 100:0}%   " +
             $"rain {_ship.WeatherNow.Rain * 100:0}%   vis {_ship.WeatherNow.Visibility / SeaFrame.MetresPerNauticalMile:0.0} nm   wet {_ship.Wetness * 100:0}%\n" +
             $"WIPERS {Wipers.Describe(_ship.Wipers.Mode).ToUpperInvariant()}{(_ship.Wipers.Mode == WiperMode.Auto ? $" ({Wipers.Describe(_ship.Wipers.Running)})" : "")}   " +
-            $"glass: water {_ship.WindowWater * 100:0}%  salt {_ship.WindowSalt * 100:0}%   bow slams {_ship.Slams}" +
+            $"glass: water {_ship.WindowWater * 100:0}%  salt {_ship.WindowSalt * 100:0}%   bow slams {_ship.Slams}   green seas {_ship.GreenSeas}" +
             (_player.AtHelm ? "\n— AT THE HELM —" : "");
     }
 

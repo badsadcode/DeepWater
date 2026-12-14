@@ -151,6 +151,7 @@ public static class Forecast
         WeatherKind.Rain => "rain",
         WeatherKind.Showers => "squally showers",
         WeatherKind.Gale => "rain or squally showers",
+        WeatherKind.Storm => "rain, squally showers",
         WeatherKind.Thunder => "thundery showers",
         WeatherKind.Fog => "fog patches",
         WeatherKind.Cloudy => "fair",

@@ -9,13 +9,14 @@ namespace DeepWater.Game;
 ///
 ///   godot --path . -- --shot=out.png --view=bridge --frames=120 --time=13:30 --lock=0
 ///
-/// Views: bridge, wing, deck, bow, fore, stern, aft, haddock, helm. Quits after the shot.
+/// Views: bridge, wing, deck, bow, fore, windlass, breakwater, stern, aft, haddock, helm. Quits after the shot.
 ///   --examine=radar|ecdis|conning|ais|load   lean in to read that bridge screen
 ///   --retro=off|crisp|ps1|chunky             picture mode (default: the game's default)
 ///   --size=1280x720                          window size
 ///   --weather=fair|cloudy|rain|showers|gale|thunder|fog   hold that weather (default: the timeline)
 ///   --wipers=auto|off|intermittent|slow|fast  wiper switch
 ///   --spray=0.9 [--sprayat=12]               throw a bow spray burst of that strength, N frames before the shot
+///   --greenwater=2 [--greenat=40]            dump a sea that many metres over the forecastle bulwark, N frames before the shot
 /// </summary>
 public partial class DevShots : Node
 {
@@ -28,6 +29,8 @@ public partial class DevShots : Node
     private string? _examine;
     private double _spray;
     private int _sprayAt = 12;
+    private double _green;
+    private int _greenAt = 40;
 
     public void Bind(ShipController ship, PlayerController player, BridgeInstruments instruments, RetroView retro)
     {
@@ -60,6 +63,8 @@ public partial class DevShots : Node
             "deck" => (new Vector3(22.3f, deck, 60), 0f, 0.05f),
             "bow" => (new Vector3(0, deck, -138), Mathf.Pi, 0.12f),
             "fore" => (new Vector3(-21.5f, deck + 1.5f, -95), -0.45f, 0.15f),
+            "windlass" => (new Vector3(-4, deck + 1.6f, -137.5f), -0.35f, -0.38f),
+            "breakwater" => (new Vector3(-4, deck + 1.6f, -138.5f), Mathf.Pi + 0.25f, -0.3f),
             "stern" => (new Vector3(12, deck, 146), Mathf.Pi + 0.3f, 0.35f),
             "aft" => (new Vector3(-2, deck, 136), Mathf.Pi * 0.75f, -0.1f),
             "haddock" => (new Vector3(1.6f, deck, 139.6f), 2.55f, -0.45f),
@@ -89,6 +94,8 @@ public partial class DevShots : Node
             _ship.Wipers.Mode = mode;
         if (args.TryGetValue("--spray", out var sp)) _spray = double.Parse(sp, System.Globalization.CultureInfo.InvariantCulture);
         if (args.TryGetValue("--sprayat", out var sa)) _sprayAt = int.Parse(sa);
+        if (args.TryGetValue("--greenwater", out var gw)) _green = double.Parse(gw, System.Globalization.CultureInfo.InvariantCulture);
+        if (args.TryGetValue("--greenat", out var ga)) _greenAt = int.Parse(ga);
     }
 
     public override void _Process(double delta)
@@ -96,6 +103,8 @@ public partial class DevShots : Node
         // Lean in a little after start, once the screens exist and have drawn.
         if (_examine is not null && _frames == 60 && _instruments.Find(_examine) is { } screen) _player.Examine(screen);
         if (_spray > 0 && _frames == _sprayAt) { _ship.DebugSpray(_spray); GD.Print($"DevShots: spray at frame delta {delta:0.000} s"); }
+        if (_green > 0 && _frames == _greenAt) _ship.DebugGreenWater(_green);
+        if (_green > 0 && _frames == 1) GD.Print($"DevShots: deck water {_ship.DeckWater.Volume:0} m³, shipped {_ship.DeckWater.Shipped:0} m³");
         if (--_frames > 0) return;
         var image = GetViewport().GetTexture().GetImage();
         image.SavePng(_path!);

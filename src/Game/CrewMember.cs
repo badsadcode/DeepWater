@@ -25,6 +25,9 @@ public partial class CrewMember : Node3D, IInteractable
     public float InteractRange => 2.2f;
     public string Prompt => $"E  Talk to {_displayName}";
 
+    /// <summary>When this says so, the crew member has gone inside (deck work stops in heavy weather) and isn't drawn.</summary>
+    public Func<bool>? OffDeck { get; set; }
+
     /// <param name="patrol">One point = stand there. Several = walk between them, working at each.</param>
     public CrewMember(string path, string displayName, string workClip, IEnumerable<Vector3> patrol, float facing, params string[] lines)
     {
@@ -61,6 +64,14 @@ public partial class CrewMember : Node3D, IInteractable
     public override void _Process(double delta)
     {
         float dt = (float)delta;
+        bool away = OffDeck?.Invoke() == true;
+        if (away == Visible)
+        {
+            Visible = !away;
+            if (away) Interactables.Remove(this);
+            else Interactables.Add(this);
+        }
+        if (away) return;
         if (_patrol.Count < 2)
         {
             // Station keeper: back to work once the chat is over.
