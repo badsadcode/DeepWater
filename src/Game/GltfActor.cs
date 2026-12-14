@@ -50,7 +50,16 @@ public partial class GltfActor : Node3D
             if (n.EndsWith("_LOD0")) mesh.VisibilityRangeEnd = 18;
             else if (n.EndsWith("_LOD1")) { mesh.VisibilityRangeBegin = 18; mesh.VisibilityRangeEnd = 55; }
             else if (n.EndsWith("_LOD2")) mesh.VisibilityRangeBegin = 55;
+            PointSample(mesh);
         }
+    }
+
+    /// <summary>Crunchy, point-sampled textures to match the low-res look (the imported materials are shared, so this is once per model).</summary>
+    private static void PointSample(MeshInstance3D mesh)
+    {
+        if (mesh.Mesh is null) return;
+        for (int i = 0; i < mesh.Mesh.GetSurfaceCount(); i++)
+            if (mesh.Mesh.SurfaceGetMaterial(i) is BaseMaterial3D m) m.TextureFilter = BaseMaterial3D.TextureFilterEnum.NearestWithMipmaps;
     }
 
     public bool Has(string clip) => Animator?.HasAnimation(clip) == true;

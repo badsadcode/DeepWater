@@ -15,6 +15,9 @@ public partial class SkyAndSun : Node3D
     /// <summary>The environment to put in a WorldEnvironment (Main does that: it owns the scene root).</summary>
     public Godot.Environment Environment => _env;
 
+    /// <summary>0 at night, 1 in full day, smooth through twilight. Bridge screens dim with this.</summary>
+    public float Daylight { get; private set; } = 1;
+
     public void Bind(ShipController ship, WorldAnchor anchor)
     {
         _ship = ship;
@@ -61,6 +64,7 @@ public partial class SkyAndSun : Node3D
         Aim(_moon, moonLocal);
 
         float daylight = Mathf.SmoothStep(-0.12f, 0.12f, (float)sun.Up);
+        Daylight = daylight;
         _sun.LightEnergy = Mathf.SmoothStep(-0.02f, 0.15f, (float)sun.Up) * 1.3f;
         _sun.LightColor = new Color(1, Mathf.Lerp(0.6f, 0.96f, daylight), Mathf.Lerp(0.4f, 0.9f, daylight));
         _sun.Visible = sun.Up > -0.05;

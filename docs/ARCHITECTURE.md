@@ -62,8 +62,11 @@ Consequences to keep in mind:
 4. `ShipController.Pose` = attitude + heave − sinkage (+ static trim).
 5. `WorldAnchor.Transform = Pose⁻¹`; ocean and sky read the new state.
 
+6. `TrafficSim.Step` moves the other ships; `WatchTraffic` raises CPA alarms.
+
 Anything that needs the player's attention calls `Clock.DropToNormal(reason)`. Today: taking the
-helm, and arriving at a skip time. Planned: course alterations, CPA alarms, faults, port approaches.
+helm, arriving at a skip time, and a new ship coming inside 1 nm CPA within 12 minutes.
+Planned: course alterations, faults, port approaches.
 
 ## Simulation notes
 
@@ -98,18 +101,55 @@ Boxes only come off the top. `PreviewBuried` warns before a lift; `FindOverstows
 `DischargeList` show what you'll have to shift at each port. Every way of moving a box (crane,
 hired crew, save file) goes through this class.
 
+**Traffic** (`TrafficSim`, `Collision`): seven ships kept 7–11 nm around us (the first fill starts
+from 2 nm, so there's company at once), moving in straight lines, despawned past 13 nm. They don't
+manoeuvre yet: COLREGS behaviour is a later job, and right now it's on you to give way. CPA/TCPA is
+the textbook relative-motion calculation. Traffic isn't saved; loading regenerates it.
+
 **Geography** (`Geo`): seven ports, four routes with rough sea-lane waypoints (Gdańsk–Rotterdam
 goes round Skagen: a 14,000 TEU ship can't use the Kiel Canal). The sim runs on a local tangent
 plane anchored at `ShipController.Origin`; re-anchor every few hundred miles (not yet needed: the
 first voyage starts at the Lizard).
 
+## Bridge instruments
+
+Five real screens on the front console (`Instruments/`), port to starboard: **AIS**, **radar**,
+**conning**, **ECDIS**, **load/stability**. Each is an `InstrumentDisplay` (a 2D `Control` that draws
+with `_Draw`) inside a 320×240 `SubViewport`. `InstrumentScreen` shows that viewport's texture as the
+emission of a glossy glass quad, so the screens light the bridge a little and reflect the sky. E on a
+screen leans the camera in square-on (`PlayerController.Examine`). The mouse wheel goes to the display
+(radar range, ECDIS zoom), and the helm keys still work while you read. Displays only *read* the sim;
+they never change it. After dark, `BridgeInstruments` switches them to the red night palette and dims them.
+
+Text uses `PixelFont`, a 5×7 bitmap font drawn with rectangles. It looks identical on every machine
+and suits the resolution. Adding an instrument: subclass `InstrumentDisplay`, draw in `_Draw`, and add
+it to the list in `BridgeInstruments._Ready`.
+
+The radar sweep and blinking run on real time, not ship time, so the antenna doesn't spin at ×300.
+
+## The picture: "modernized PS1"
+
+Modern lighting and PBR, rendered at low resolution. `RetroView` is a `SubViewportContainer` that
+holds the entire 3D world. Its `StretchShrink` is picked so the picture is about 360 lines tall.
+`shaders/retro_dither.gdshader` quantises each pixel to 15-bit colour (32 levels per channel) with a
+4×4 Bayer dither, and the result is scaled up with nearest filtering. F7 cycles Off / Crisp 540 /
+PS1 360 / Chunky 240. The HUD lives outside the RetroView, so text stays sharp.
+
+Surfaces get small procedural textures (`ProceduralTextures`): corrugated container steel, rust-streaked
+hull plate, welded deck plating, grime. They are built in code from tileable value noise, include normal
+maps, are point-sampled, and are mapped triplanar in object space, so the greybox meshes need no UVs.
+`ShipBuilder.Surfaces` says which material gets which texture. The NPC models' textures are point-sampled too.
+
+Input: the 3D world sits inside a SubViewport, so `Main._UnhandledInput` hands events straight to
+`PlayerController.HandleInput` instead of relying on viewport propagation.
+
 ## Where things are going
 
 Mapped from the design brief, roughly in order:
 
-1. **Bridge instruments as real screens**: SubViewport displays for radar/ECDIS/conning (replacing the HUD), telegraph and wheel you can grab, overhead panel (lights, wipers, horn button).
+1. **Bridge, part two**: ~~instrument screens~~ (done), then a telegraph and wheel you can grab, an overhead panel (lights, wipers, horn button), and coastlines on the ECDIS.
 2. **Weather**: rain, spray over the bow, fog banks, wind sound by exposure (inside vs outside a steel door).
-3. **Traffic**: AIS ships under `WorldAnchor`, radar targets, CPA/TCPA alarms that drop time compression.
+3. **Traffic, part two**: ~~AIS ships, radar targets, CPA alarms~~ (done); next, COLREGS behaviour (they give way too), VHF calls, fishing fleets.
 4. **Interiors**: accommodation (cabin, galley, mess, lounge), engine room (with the water-exclusion mask), ladders using BadCharacters' `LadderUp/Down`.
 5. **Ports**: berth approach, tugs, mooring lines, then crane → tractor → reach stacker, all writing to `CargoPlan`.
 6. **Deck work and faults**: reefer alarm → find the bay → fix the plug → watch the temperature fall on the bridge.

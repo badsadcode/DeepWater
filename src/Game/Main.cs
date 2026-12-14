@@ -1,3 +1,4 @@
+using DeepWater.Game.Instruments;
 using DeepWater.Sim;
 using Godot;
 
@@ -9,20 +10,25 @@ namespace DeepWater.Game;
 /// stays trivial and the wiring is readable in one place.
 ///
 /// Scene graph:
-///   Main
-///   ├─ ShipController        simulation (runs first)
-///   ├─ WorldEnvironment
-///   ├─ World (WorldAnchor)    inverse ship pose: sea, sky lights, everything not aboard
-///   │   ├─ SkyAndSun
-///   │   └─ Ocean
-///   ├─ Ship (ShipBuilder)     static, at the origin: hull, house, bridge, cargo
-///   │   ├─ HelmStation, Horn
-///   │   ├─ crew…, Haddock
-///   │   └─ Player
+///   Main (Node)
+///   ├─ ShipController             simulation (runs first)
+///   ├─ RetroView                  low-res picture: the 3D world renders in here (F7 cycles modes)
+///   │   └─ World (SubViewport)
+///   │       └─ Scene
+///   │           ├─ WorldEnvironment
+///   │           ├─ World (WorldAnchor)    inverse ship pose: sea, sky lights, traffic, everything not aboard
+///   │           │   ├─ SkyAndSun, Ocean, Traffic
+///   │           └─ Ship (ShipBuilder)     static, at the origin: hull, house, bridge, cargo
+///   │               ├─ HelmStation, Horn, Instruments (5 screens)
+///   │               ├─ crew…, Haddock
+///   │               └─ Player
 ///   ├─ Hud
-///   └─ SaveSystem
+///   ├─ SaveSystem
+///   └─ DevShots
+///
+/// Input reaches the player through Main (see <see cref="_UnhandledInput"/>), not viewport propagation.
 /// </summary>
-public partial class Main : Node3D
+public partial class Main : Node
 {
     private const string Crew = "res://assets/generated/crew/";
 
@@ -32,6 +38,9 @@ public partial class Main : Node3D
 
         var ship = new ShipController();
         AddChild(ship);
+        _retro = new RetroView();
+        AddChild(_retro);
+        var scene = _retro.Scene;
 
         var world = new WorldAnchor();
         world.Bind(ship);
@@ -39,16 +48,22 @@ public partial class Main : Node3D
         sky.Bind(ship, world);
         var ocean = new OceanSurface();
         ocean.Bind(ship);
-        AddChild(new WorldEnvironment { Environment = sky.Environment });
-        AddChild(world);
+        scene.AddChild(new WorldEnvironment { Environment = sky.Environment });
+        scene.AddChild(world);
         world.AddChild(sky);
         world.AddChild(ocean);
+        var traffic = new TrafficView();
+        traffic.Bind(ship);
+        world.AddChild(traffic);
 
         var model = new ShipBuilder();
-        AddChild(model);
+        scene.AddChild(model);
         model.BuildCargo(ship.Cargo);
         model.AddChild(new HelmStation { Name = "Helm" });
         model.AddChild(new ShipHorn());
+        var instruments = new BridgeInstruments();
+        instruments.Bind(ship, sky);
+        model.AddChild(instruments);
 
         var player = new PlayerController();
         player.Bind(ship);
@@ -86,7 +101,7 @@ public partial class Main : Node3D
         AddChild(saves);
 
         var shots = new DevShots();
-        shots.Bind(ship, player);
+        shots.Bind(ship, player, instruments, _retro);
         AddChild(shots);
 
         var c = ship.Condition;
@@ -97,6 +112,9 @@ public partial class Main : Node3D
     }
 
     private PlayerController _player = null!;
+    private RetroView _retro = null!;
+
+    public override void _UnhandledInput(InputEvent e) => _player.HandleInput(e);
 
     public override void _Process(double delta)
     {
@@ -105,6 +123,7 @@ public partial class Main : Node3D
             _player.HorizonLock = _player.HorizonLock switch { < 0.25f => 0.5f, < 0.75f => 1f, _ => 0f };
             Notifications.Post($"Horizon comfort: {_player.HorizonLock * 100:0}% (0 = horizon moves, 100 = horizon level)");
         }
+        if (Input.IsActionJustPressed(Controls.RetroCycle)) _retro.Cycle();
         if (Input.IsActionJustPressed(Controls.TimeFaster)) GetNode<ShipController>("ShipController").Clock.Faster();
         if (Input.IsActionJustPressed(Controls.TimeSlower)) GetNode<ShipController>("ShipController").Clock.Slower();
     }

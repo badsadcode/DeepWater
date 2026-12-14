@@ -80,6 +80,36 @@ public static class Geo
     }
 
     /// <summary>
+    /// Index of the next waypoint: the nearest one that still lies ahead (within 90° of the heading).
+    /// Simple, and right for ocean passages; a proper leg/cross-track model comes with the passage planner.
+    /// </summary>
+    public static int NextWaypoint(Route route, LatLon pos, double heading)
+    {
+        int best = route.Waypoints.Count - 1;
+        double bestDist = double.MaxValue;
+        for (int i = 0; i < route.Waypoints.Count; i++)
+        {
+            var wp = route.Waypoints[i];
+            double d = DistanceNm(pos, wp);
+            if (d < 0.5) continue;
+            if (Math.Abs(SeaFrame.WrapDelta(InitialCourse(pos, wp) - heading)) < Math.PI / 2 && d < bestDist)
+            {
+                best = i;
+                bestDist = d;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>Distance to go (nm): to the next waypoint, then along the remaining legs.</summary>
+    public static double DistanceToGoNm(Route route, LatLon pos, int nextWaypoint)
+    {
+        double d = DistanceNm(pos, route.Waypoints[nextWaypoint]);
+        for (int i = nextWaypoint + 1; i < route.Waypoints.Count; i++) d += DistanceNm(route.Waypoints[i - 1], route.Waypoints[i]);
+        return d;
+    }
+
+    /// <summary>
     /// Local tangent plane around an origin: sea-frame metres ↔ lat/lon. The sim runs in metres;
     /// re-anchor the plane every few hundred miles to keep distortion negligible.
     /// </summary>

@@ -4,8 +4,9 @@ using Godot;
 namespace DeepWater.Game;
 
 /// <summary>
-/// Placeholder instruments as text. The real ones belong on the bridge consoles (see docs/ARCHITECTURE.md);
-/// until then this tells you everything a watchkeeper would glance at.
+/// The on-screen overlay. Kept slim: the instruments live on the bridge screens now.
+/// By default it shows the clock and, at the helm, a one-line helm readout. F2 shows the full
+/// text readout (handy for debugging, or for steering from the bow because you can).
 /// </summary>
 public partial class BridgeHud : CanvasLayer
 {
@@ -13,11 +14,13 @@ public partial class BridgeHud : CanvasLayer
     private PlayerController _player = null!;
     private Label _instruments = null!, _prompt = null!, _toast = null!, _help = null!;
     private float _toastTimer;
+    private bool _fullReadout;
 
     private const string HelpText =
-        "WASD walk · Shift sprint · Space jump · E use · H horn · J ???\n" +
+        "WASD walk · Shift sprint · Space jump · E use / read a screen · RMB zoom · H horn · J ???\n" +
         "At the helm: A/D wheel (or autopilot ±1°) · W/S telegraph · Space midships · P autopilot · Z/X bow thruster\n" +
-        "[ / ] time compression · F5 save · F9 load · F6 horizon comfort · Esc mouse · F1 hide help";
+        "Reading a screen: mouse wheel range/zoom · E or Esc step back\n" +
+        "[ / ] time compression · F5 save · F9 load · F6 horizon comfort · F7 picture · F2 readout · Esc mouse · F1 hide help";
 
     public void Bind(ShipController ship, PlayerController player)
     {
@@ -42,7 +45,7 @@ public partial class BridgeHud : CanvasLayer
         _toast.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop);
         _toast.Position += new Vector2(0, 90);
         _help.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomLeft);
-        _help.Position += new Vector2(16, -78);
+        _help.Position += new Vector2(16, -100);
         _help.GrowVertical = Control.GrowDirection.Begin;
 
         // A small crosshair dot.
@@ -65,16 +68,27 @@ public partial class BridgeHud : CanvasLayer
     public override void _Process(double delta)
     {
         if (Input.IsActionJustPressed(Controls.Help)) _help.Visible = !_help.Visible;
+        if (Input.IsActionJustPressed(Controls.DebugReadout)) _fullReadout = !_fullReadout;
         _toastTimer -= (float)delta;
         _toast.Visible = _toastTimer > 0;
-        _prompt.Text = _player.Focus?.Prompt ?? "";
+        _prompt.Text = _player.Examining is not null ? "" : _player.Focus?.Prompt ?? "";
+        _help.Modulate = new Color(1, 1, 1, _player.Examining is not null ? 0 : 1); // don't print over the screen being read
 
         var s = _ship.State;
         var c = _ship.Condition;
         var pos = _ship.Position;
         var wind = _ship.Dynamics.Wind;
-        var next = NextWaypoint(pos);
         string rate = _ship.Clock.SkipUntil is { } until ? $"skipping to {until:HH:mm}" : $"×{_ship.Clock.Rate:0}";
+        if (!_fullReadout)
+        {
+            _instruments.Text = $"{_ship.Clock.Now:HH:mm}   {rate}" +
+                (_player.AtHelm
+                    ? $"\nAT THE HELM   HDG {Deg(s.Heading):000}°   {Telegraph.Label(s.Telegraph)}   " +
+                      (s.AutopilotOn ? $"AUTO {Deg(s.AutopilotHeading):000}°" : $"RUDDER {Side(s.Rudder)}")
+                    : "");
+            return;
+        }
+        var next = _ship.Route.Waypoints[Geo.NextWaypoint(_ship.Route, pos, s.Heading)];
         _instruments.Text =
             $"{_ship.Clock.Now:ddd dd MMM  HH:mm:ss}   {rate}\n" +
             $"POS  {Lat(pos.Lat)}  {Lon(pos.Lon)}   {Geo.Ports[_ship.Route.From].Name} → {Geo.Ports[_ship.Route.To].Name}\n" +
@@ -84,24 +98,9 @@ public partial class BridgeHud : CanvasLayer
             $"{(Mathf.Abs((float)s.BowThruster) > 0.01f ? $"   BOW THRUSTER {(s.BowThruster > 0 ? "STBD" : "PORT")}" : "")}\n" +
             $"WIND {Deg(wind.From):000}° {wind.Speed * SeaFrame.KnotsPerMetrePerSecond:0} kn   SEA Hs {_ship.Waves.SignificantHeight:0.0} m   ROLL {SeaFrame.Deg(_ship.Motion.Roll):+0.0;-0.0}°  PITCH {SeaFrame.Deg(_ship.Motion.Pitch):+0.0;-0.0}°\n" +
             $"DRAFT {c.MeanDraft:0.0} m   TRIM {Math.Abs(c.Trim):0.00} m {(c.Trim >= 0 ? "by stern" : "by head")}   GM {c.GM:0.00} m   ROLL PERIOD {c.RollPeriod:0} s\n" +
-            (next is { } wp ? $"NEXT WP {Geo.DistanceNm(pos, wp):0.0} nm  brg {Deg(Geo.InitialCourse(pos, wp)):000}°   " : "") +
+            $"NEXT WP {Geo.DistanceNm(pos, next):0.0} nm  brg {Deg(Geo.InitialCourse(pos, next)):000}°   " +
             $"{_ship.Cargo.Count} boxes aboard" +
             (_player.AtHelm ? "\n— AT THE HELM —" : "");
-    }
-
-    private LatLon? NextWaypoint(LatLon pos)
-    {
-        // The first waypoint ahead of us along the route: the closest one whose bearing is within 90° of the course.
-        var s = _ship.State;
-        LatLon? best = null;
-        double bestDist = double.MaxValue;
-        foreach (var wp in _ship.Route.Waypoints)
-        {
-            double brg = Geo.InitialCourse(pos, wp);
-            double d = Geo.DistanceNm(pos, wp);
-            if (Math.Abs(SeaFrame.WrapDelta(brg - s.Heading)) < Math.PI / 2 && d > 0.5 && d < bestDist) { best = wp; bestDist = d; }
-        }
-        return best;
     }
 
     private static double Deg(double rad) => SeaFrame.Deg(SeaFrame.WrapHeading(rad));

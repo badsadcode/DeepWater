@@ -1,3 +1,4 @@
+using DeepWater.Game.Instruments;
 using DeepWater.Sim;
 using Godot;
 
@@ -11,6 +12,7 @@ public partial class PlayerController : CharacterBody3D
 {
     public const float WalkSpeed = 2.6f, SprintSpeed = 5.0f, Gravity = 9.81f, JumpSpeed = 3.6f;
     public const float EyeHeight = 1.65f;
+    public const float Fov = 72, ZoomFov = 24;
 
     /// <summary>0 = camera follows the deck (horizon moves), 1 = camera holds the horizon level (deck moves). Comfort option.</summary>
     public float HorizonLock { get; set; }
@@ -32,6 +34,11 @@ public partial class PlayerController : CharacterBody3D
 
     public IInteractable? Focus { get; private set; }
 
+    /// <summary>The screen the player is leaning in to read, if any. Walking stops; the helm still works.</summary>
+    public InstrumentScreen? Examining { get; private set; }
+    private InstrumentScreen? _lastExamined;
+    private float _examineBlend;   // 0 = own eyes, 1 = square on to the screen
+
     public Camera3D Camera { get; private set; } = null!;
     private Node3D _head = null!;
     private Node3D _stabiliser = null!;
@@ -52,19 +59,31 @@ public partial class PlayerController : CharacterBody3D
         });
         _head = new Node3D { Name = "Head", Position = new Vector3(0, EyeHeight, 0) };
         _stabiliser = new Node3D { Name = "Stabiliser" };
-        Camera = new Camera3D { Name = "Camera", Current = true, Near = 0.05f, Far = 60000, Fov = 72 };
+        Camera = new Camera3D { Name = "Camera", Current = true, Near = 0.05f, Far = 60000, Fov = Fov };
         AddChild(_head);
         _head.AddChild(_stabiliser);
         _stabiliser.AddChild(Camera);
         Input.MouseMode = Input.MouseModeEnum.Captured;
     }
 
-    public override void _UnhandledInput(InputEvent e)
+    /// <summary>
+    /// Input for the player. Main forwards events here: the 3D world lives inside the retro SubViewport,
+    /// and it's clearer to route input explicitly than to rely on viewport propagation.
+    /// </summary>
+    public void HandleInput(InputEvent e)
     {
+        if (Examining is not null)
+        {
+            if (e.IsActionPressed(Controls.ReleaseMouse)) { StopExamining(); return; }
+            if (e is InputEventMouseButton) Examining.Display.HandleInput(e);
+            if (e is InputEventMouseMotion) return; // head stays put while reading a screen
+        }
+
         if (e is InputEventMouseMotion motion && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
-            RotateY(-motion.Relative.X * MouseSensitivity);
-            _pitch = Mathf.Clamp(_pitch - motion.Relative.Y * MouseSensitivity, -1.45f, 1.45f);
+            float sensitivity = MouseSensitivity * Camera.Fov / Fov; // slower look while zoomed
+            RotateY(-motion.Relative.X * sensitivity);
+            _pitch = Mathf.Clamp(_pitch - motion.Relative.Y * sensitivity, -1.45f, 1.45f);
             _head.Rotation = new Vector3(_pitch, 0, 0);
         }
         else if (e is InputEventMouseButton { Pressed: true } && Input.MouseMode != Input.MouseModeEnum.Captured)
@@ -76,6 +95,16 @@ public partial class PlayerController : CharacterBody3D
             Input.MouseMode = Input.MouseModeEnum.Visible;
         }
     }
+
+    /// <summary>Lean in to read a screen (or straighten up if already reading it).</summary>
+    public void Examine(InstrumentScreen screen)
+    {
+        if (Examining == screen) { StopExamining(); return; }
+        Examining = screen;
+        _lastExamined = screen;
+    }
+
+    public void StopExamining() => Examining = null;
 
     public override void _PhysicsProcess(double delta)
     {
@@ -90,6 +119,11 @@ public partial class PlayerController : CharacterBody3D
             var target = ShipLayout.HelmPosition + new Vector3(0, 0, 0.75f);
             velocity.X = (target.X - Position.X) * 4;
             velocity.Z = (target.Z - Position.Z) * 4;
+        }
+        else if (Examining is not null)
+        {
+            velocity.X = Mathf.MoveToward(velocity.X, 0, 20 * dt);
+            velocity.Z = Mathf.MoveToward(velocity.Z, 0, 20 * dt);
         }
         else
         {
@@ -119,11 +153,34 @@ public partial class PlayerController : CharacterBody3D
         var head = _head.GlobalBasis.GetRotationQuaternion();
         _stabiliser.Quaternion = head.Inverse() * level * head;
 
+        // Own eyes first, so focus is found from where the player really stands.
+        Camera.Transform = Transform3D.Identity;
         var eye = Camera.GlobalPosition;
         var look = -Camera.GlobalBasis.Z;
-        Focus = Interactables.Find(eye, look);
-        if (Focus is not null && Input.IsActionJustPressed(Controls.Interact)) Focus.Interact(this);
-        else if (AtHelm && Input.IsActionJustPressed(Controls.Interact)) AtHelm = false;
+        if (Examining is not null)
+        {
+            Focus = null;
+            if (Input.IsActionJustPressed(Controls.Interact)) StopExamining();
+        }
+        else
+        {
+            Focus = Interactables.Find(eye, look);
+            if (Focus is not null && Input.IsActionJustPressed(Controls.Interact)) Focus.Interact(this);
+            else if (AtHelm && Input.IsActionJustPressed(Controls.Interact)) AtHelm = false;
+        }
+
+        // Lean in towards (or back from) the screen being read.
+        float dt = (float)delta;
+        _examineBlend = Mathf.MoveToward(_examineBlend, Examining is null ? 0 : 1, dt * 3.5f);
+        if (_examineBlend > 0 && _lastExamined is not null)
+        {
+            float t = Mathf.SmoothStep(0, 1, _examineBlend);
+            Camera.GlobalTransform = Camera.GlobalTransform.InterpolateWith(_lastExamined.ViewPose, t);
+        }
+
+        // Right mouse: binoculars-lite.
+        bool zoom = Input.IsActionPressed(Controls.Zoom) && Examining is null;
+        Camera.Fov = Mathf.Lerp(Camera.Fov, zoom ? ZoomFov : Fov, 1 - Mathf.Exp(-12 * dt));
     }
 
     /// <summary>
@@ -165,5 +222,7 @@ public partial class PlayerController : CharacterBody3D
         _head.Rotation = new Vector3(_pitch, 0, 0);
         Velocity = Vector3.Zero;
         _atHelm = save.AtHelm;
+        Examining = null;
+        _examineBlend = 0;
     }
 }

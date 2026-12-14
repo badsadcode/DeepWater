@@ -29,6 +29,24 @@ public partial class ShipBuilder : Node3D
 
     // ---------------------------------------------------------------- materials
 
+    /// <summary>Which materials get a procedural surface, and how many metres one repeat covers. The rest stay clean.</summary>
+    private static readonly Dictionary<string, (ProceduralTextures.Kind Kind, float Metres)> Surfaces = new()
+    {
+        ["containers"] = (ProceduralTextures.Kind.Corrugated, 2.4f),
+        ["hull"] = (ProceduralTextures.Kind.Streaks, 14f),
+        ["antifouling"] = (ProceduralTextures.Kind.Grime, 10f),
+        ["deck"] = (ProceduralTextures.Kind.Plating, 8f),
+        ["hatch"] = (ProceduralTextures.Kind.Plating, 6f),
+        ["house"] = (ProceduralTextures.Kind.Streaks, 9f),
+        ["funnel"] = (ProceduralTextures.Kind.Streaks, 8f),
+        ["stair"] = (ProceduralTextures.Kind.Grime, 3f),
+        ["grating"] = (ProceduralTextures.Kind.Grime, 3f),
+        ["console"] = (ProceduralTextures.Kind.Grime, 2f),
+        ["bollard"] = (ProceduralTextures.Kind.Grime, 1.5f),
+        ["fitting"] = (ProceduralTextures.Kind.Grime, 2f),
+        ["lifeboat"] = (ProceduralTextures.Kind.Grime, 4f),
+    };
+
     private StandardMaterial3D Mat(string name, Color color, float roughness = 0.8f, float metallic = 0, bool vertexColor = false,
         float alpha = 1, Color? emission = null)
     {
@@ -47,6 +65,7 @@ public partial class ShipBuilder : Node3D
             m.Emission = e;
             m.EmissionEnergyMultiplier = 1.2f;
         }
+        if (Surfaces.TryGetValue(name, out var surface)) ProceduralTextures.Apply(m, surface.Kind, surface.Metres);
         _materials[name] = m;
         return m;
     }
@@ -306,25 +325,15 @@ public partial class ShipBuilder : Node3D
         // Consoles: a long front console, the helm stand and a chart table.
         var console = Mat("console", new Color(0.18f, 0.2f, 0.22f), 0.5f, 0.2f);
         Block(new Vector3(0, floor + 0.45f, front + 1.0f), new Vector3(12, 0.9f, 1.0f), console);
-        Block(ShipLayout.HelmPosition + new Vector3(0, 0.6f, 0), new Vector3(0.9f, 1.2f, 0.6f), console);
+        Block(ShipLayout.HelmPosition + new Vector3(0, 0.42f, 0), new Vector3(0.7f, 0.84f, 0.5f), console); // low, so the conning screen shows over it
         Block(new Vector3(-10, floor + 0.5f, 117), new Vector3(3, 1.0f, 2), console);
-        // Screens glow faintly: the ones the HUD stands in for until the real instruments exist.
-        var screen = Mat("screen", new Color(0.05f, 0.1f, 0.12f), 0.3f, emission: new Color(0.03f, 0.12f, 0.14f));
-        screen.EmissionEnergyMultiplier = 0.8f;
-        var tilt = new Basis(Vector3.Right, Mathf.DegToRad(-35));
-        for (float x = -5; x <= 5; x += 2.5f)
-            AddChild(new MeshInstance3D
-            {
-                Mesh = new BoxMesh { Size = new Vector3(1.6f, 0.4f, 0.04f) },
-                MaterialOverride = screen,
-                Transform = new Transform3D(tilt, new Vector3(x, floor + 1.02f, front + 1.25f)),
-            });
+        // The screens themselves are real instruments: see Instruments/BridgeInstruments.
         // Helm wheel (small, modern).
         AddChild(new MeshInstance3D
         {
             Mesh = new TorusMesh { InnerRadius = 0.16f, OuterRadius = 0.2f },
             MaterialOverride = console,
-            Transform = new Transform3D(new Basis(Vector3.Right, Mathf.Pi / 2), ShipLayout.HelmPosition + new Vector3(0, 1.25f, -0.35f)),
+            Transform = new Transform3D(new Basis(Vector3.Right, Mathf.Pi / 2 - 0.5f), ShipLayout.HelmPosition + new Vector3(0, 0.98f, 0.3f)),
         });
 
         // Mast on the roof with the masthead light.

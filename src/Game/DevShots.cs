@@ -1,3 +1,4 @@
+using DeepWater.Game.Instruments;
 using Godot;
 
 namespace DeepWater.Game;
@@ -8,7 +9,10 @@ namespace DeepWater.Game;
 ///
 ///   godot --path . -- --shot=out.png --view=bridge --frames=120 --time=13:30 --lock=0
 ///
-/// Views: bridge, wing, deck, bow, stern, aft, haddock. Quits after the shot.
+/// Views: bridge, wing, deck, bow, stern, aft, haddock, helm. Quits after the shot.
+///   --examine=radar|ecdis|conning|ais|load   lean in to read that bridge screen
+///   --retro=off|crisp|ps1|chunky             picture mode (default: the game's default)
+///   --size=1280x720                          window size
 /// </summary>
 public partial class DevShots : Node
 {
@@ -16,11 +20,16 @@ public partial class DevShots : Node
     private int _frames = 120;
     private PlayerController _player = null!;
     private ShipController _ship = null!;
+    private BridgeInstruments _instruments = null!;
+    private RetroView _retro = null!;
+    private string? _examine;
 
-    public void Bind(ShipController ship, PlayerController player)
+    public void Bind(ShipController ship, PlayerController player, BridgeInstruments instruments, RetroView retro)
     {
         _ship = ship;
         _player = player;
+        _instruments = instruments;
+        _retro = retro;
     }
 
     public override void _Ready()
@@ -46,14 +55,32 @@ public partial class DevShots : Node
             "stern" => (new Vector3(12, deck, 146), Mathf.Pi + 0.3f, 0.35f),
             "aft" => (new Vector3(-2, deck, 136), Mathf.Pi * 0.75f, -0.1f),
             "haddock" => (new Vector3(1.6f, deck, 139.6f), 2.55f, -0.45f),
+            "helm" => (ShipLayout.HelmPosition + new Vector3(0, 0, 0.75f), 0f, -0.32f),
             _ => (new Vector3(1.5f, bridge, 113.5f), 0f, -0.05f),
         };
         _player.LoadFrom(new DeepWater.Sim.PlayerSave(pos.X, pos.Y + 0.05, pos.Z, yaw, pitch, false));
         Input.MouseMode = Input.MouseModeEnum.Visible;
+
+        if (args.TryGetValue("--size", out var size))
+        {
+            var wh = size.Split('x');
+            GetWindow().Size = new Vector2I(int.Parse(wh[0]), int.Parse(wh[1]));
+        }
+        if (args.TryGetValue("--retro", out var retro))
+            _retro.Current = retro switch
+            {
+                "off" => RetroView.Mode.Off,
+                "crisp" => RetroView.Mode.Crisp,
+                "chunky" => RetroView.Mode.Chunky,
+                _ => RetroView.Mode.Ps1,
+            };
+        args.TryGetValue("--examine", out _examine);
     }
 
     public override void _Process(double delta)
     {
+        // Lean in a little after start, once the screens exist and have drawn.
+        if (_examine is not null && _frames == 60 && _instruments.Find(_examine) is { } screen) _player.Examine(screen);
         if (--_frames > 0) return;
         var image = GetViewport().GetTexture().GetImage();
         image.SavePng(_path!);
