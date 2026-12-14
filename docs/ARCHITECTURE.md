@@ -65,6 +65,8 @@ Consequences to keep in mind:
 5. `WorldAnchor.Transform = Pose⁻¹`; ocean and sky read the new state.
 
 6. `TrafficSim.Step` moves the other ships; `WatchTraffic` raises CPA alarms.
+7. `StepSpray`: bow slams (`BowSpray`, sim time), spray in flight towards the bridge, spume, the water
+   landing on the windows, and the wipers (`Wipers`, real time, so they don't go cartoon-fast at ×60).
 
 Anything that needs the player's attention calls `Clock.DropToNormal(reason)`. Today: taking the
 helm, arriving at a skip time, a new ship coming inside 1 nm CPA within 12 minutes, and visibility
@@ -173,14 +175,32 @@ maps, are point-sampled, and are mapped triplanar in object space, so the greybo
   velocity is wind plus fall minus the ship's own speed, turned into the ship's frame, so steaming into
   it gives horizontal rain. Streaks are drawn camera-facing along their velocity, and the shader discards
   any part inside `ShipLayout.Shelters`. That works on every renderer, unlike GPU particle collision.
-- **Windows** (`window_glass.gdshader`): beads that form and fade, and runners sliding down, from
-  rain and deck wetness. No wipers yet: they're on the overhead-panel list.
+- **Windows** (`window_glass.gdshader`): beads that form and fade, and runners sliding down.
+  `ShipController.GlassWetness` beads up within seconds of rain; spume and spray add `WindowSalt`.
+  Each drop is drawn as a tiny lens: a dark rim and a glint. Without that, drops against a bright sky
+  vanish at 360 lines.
+- **Wipers** (`Wipers` in Sim, `BridgeWipers` in Game): straight-line wipers, the ship kind, where a
+  vertical blade slides along a rail across the pane. One switch runs all twelve front panes. `Wipers.Clear`
+  is a 32-bin strip saying how recently each part of a pane was wiped. The glass shader gets it as
+  `wiped[32]` and thins the beads there; rain refills the strip at a rate proportional to the water
+  landing. Auto picks a speed from the water rate. The blades stop short of the mullions and the top of the
+  pane, so a fringe of drops stays, as on real glass.
+- **Bow spray** (`BowSpray` in Sim, `SprayView` in Game): the water level relative to the bow (the
+  wave averaged over the flare, minus heave and pitch at the stem) rising faster than 2.3 m/s throws a
+  burst. At most one burst per wave, with a strength scaled by how fast the water rose. The threshold was calibrated
+  against `SeaState` at 17 kn: a force 6 head sea gives about 12 bursts in 10 minutes, a gale about 70, and a
+  following sea none. Bursts are one-shot GPU particles: soft billboard puffs thrown up, pulled down by
+  gravity and aft by the apparent wind. `BowSpray.FlightTime` decides whether spray reaches the bridge
+  (only big slams with more than about 22 m/s of headwind), and if it does, it lands on the glass
+  bridge-distance ÷ wind seconds later.
 - **Wet ship**: `ShipController.Wetness` rises in rain and falls over about half an hour after it stops.
   `ShipBuilder.SetWeather` darkens exterior steel a little and makes it much glossier.
 - **Sea**: whitecaps on the crests from force 4 up, plus rain-roughened reflections.
 - **Sound** (`WeatherAudio`): synthesised wind (it follows the apparent wind where you stand, louder
   higher up, with a whistle above ~28 kn), rain hiss and drop clicks, and thunder (a crack, then a rolling
   rumble, distance / 343 s after the flash). Indoors it all goes through a heavy low-pass filter.
+  Slams arrive as a low thud through the hull, not muffled indoors because the sound travels through the steel. On the bridge you hear the
+  wiper motors, the blades swishing and the clunk at each end of the stroke.
 - **Instruments**: rain clutter on the radar, visibility, wind force and the scrolling forecast on the AIS screen.
 
 Input: the 3D world sits inside a SubViewport, so `Main._UnhandledInput` hands events straight to
@@ -190,8 +210,8 @@ Input: the 3D world sits inside a SubViewport, so `Main._UnhandledInput` hands e
 
 Mapped from the design brief, roughly in order:
 
-1. **Bridge, part two**: ~~instrument screens~~ (done), then a telegraph and wheel you can grab, an overhead panel (lights, wipers, horn button), and coastlines on the ECDIS.
-2. **Weather, part two**: ~~rain, fog, wind sound, thunder~~ (done); next, spray over the bow, wipers, rain on the deck (splashes, puddles), fog signals from other ships, ice and sea smoke for the northern routes.
+1. **Bridge, part two**: ~~instrument screens~~ (done), then a telegraph and wheel you can grab, an overhead panel (lights, horn button, the wiper switch moved up there), and coastlines on the ECDIS.
+2. **Weather, part two**: ~~rain, fog, wind sound, thunder, spray over the bow, wipers~~ (done); next, green water over the foredeck, rain on the deck (splashes, puddles), fog signals from other ships, ice and sea smoke for the northern routes.
 3. **Traffic, part two**: ~~AIS ships, radar targets, CPA alarms~~ (done); next, COLREGS behaviour (they give way too), VHF calls, fishing fleets.
 4. **Interiors**: accommodation (cabin, galley, mess, lounge), engine room (with the water-exclusion mask), ladders using BadCharacters' `LadderUp/Down`.
 5. **Ports**: berth approach, tugs, mooring lines, then crane → tractor → reach stacker, all writing to `CargoPlan`.

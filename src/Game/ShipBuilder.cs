@@ -13,8 +13,9 @@ public partial class ShipBuilder : Node3D
 {
     private readonly Dictionary<string, StandardMaterial3D> _materials = new();
 
-    /// <summary>Bridge windows: a shader with rain on the glass (see shaders/window_glass.gdshader).</summary>
+    /// <summary>Bridge windows: a shader with rain on the glass (see shaders/window_glass.gdshader). BridgeWipers drives it.</summary>
     private readonly ShaderMaterial _windowGlass = new() { Shader = GD.Load<Shader>("res://shaders/window_glass.gdshader") };
+    public ShaderMaterial WindowGlass => _windowGlass;
 
     /// <summary>Exterior surfaces that get darker and glossier in the rain, with their dry colour and roughness.</summary>
     private static readonly string[] Exterior = { "deck", "hatch", "containers", "hull", "house", "rail", "stair", "grating", "bollard", "fitting", "lifeboat", "funnel" };
@@ -22,13 +23,11 @@ public partial class ShipBuilder : Node3D
     private float _appliedWetness = -1;
 
     /// <summary>
-    /// Rain on the ship: wet steel goes darker and shinier (roughness drops a lot, colour a little),
-    /// and the bridge windows bead up. Cheap: it only touches materials when wetness changes.
+    /// Rain on the ship: wet steel goes darker and shinier (roughness drops a lot, colour a little).
+    /// Cheap: it only touches materials when wetness changes. (The windows are BridgeWipers' business.)
     /// </summary>
-    public void SetWeather(float wetness, float rain)
+    public void SetWeather(float wetness)
     {
-        _windowGlass.SetShaderParameter("wetness", wetness);
-        _windowGlass.SetShaderParameter("rain", rain);
         if (Mathf.Abs(wetness - _appliedWetness) < 0.01f) return;
         _appliedWetness = wetness;
         foreach (var name in Exterior)

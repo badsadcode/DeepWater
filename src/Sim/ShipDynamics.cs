@@ -81,6 +81,22 @@ public sealed class ShipState
 public readonly record struct Wind(double From, double Speed)
 {
     public static Wind Calm => new(0, 0);
+
+    /// <summary>Air velocity relative to the ship (m/s east, north): the wind a flag on deck feels.</summary>
+    public (double East, double North) ApparentOver(ShipState ship)
+    {
+        var (we, wn) = SeaFrame.HeadingVector(From + Math.PI); // air moves towards From + π
+        var (se, sn) = SeaFrame.HeadingVector(ship.CourseOverGround);
+        return (we * Speed - se * ship.SpeedOverGround, wn * Speed - sn * ship.SpeedOverGround);
+    }
+
+    /// <summary>Apparent wind from dead ahead (m/s): positive when the air streams aft along the deck.</summary>
+    public double HeadwindOver(ShipState ship)
+    {
+        var (ae, an) = ApparentOver(ship);
+        var (fe, fn) = SeaFrame.HeadingVector(ship.Heading);
+        return -(ae * fe + an * fn);
+    }
 }
 
 /// <summary>Propulsion, steering and manoeuvring coefficients. Tuned in tests/ShipDynamicsTests.cs.</summary>

@@ -10,6 +10,10 @@ namespace DeepWater.Game;
 /// plus a resonant whistle in strong winds (the container rows sing). Rain: hiss and individual drop
 /// clicks. Thunder: a crack for close strikes, then a long rolling rumble, arriving distance / 343 s
 /// after the flash. Step indoors (bridge, accommodation) and it all goes muffled and distant.
+///
+/// Also the ship's own weather noises: a slam at the bow arrives as a deep thud through the steel
+/// (structure-borne, so walls don't muffle it), and on the bridge you hear the wiper motors, the
+/// blades swishing water and the clunk as they turn at the end of each stroke.
 /// </summary>
 public partial class WeatherAudio : AudioStreamPlayer
 {
@@ -39,6 +43,10 @@ public partial class WeatherAudio : AudioStreamPlayer
     }
     private readonly List<Rumble> _rumbles = new();
 
+    // Slam thud and wipers.
+    private float _slamAge = 99, _slamAmp, _slamFreq, _slamPhase, _slamBrown;
+    private float _wiper, _sWiper, _wiperWater, _motorPhase, _clunk, _clunkPhase;
+
     public void Bind(ShipController ship, PlayerController player, SkyAndSun sky)
     {
         _ship = ship;
@@ -50,6 +58,12 @@ public partial class WeatherAudio : AudioStreamPlayer
             Loudness = (float)Math.Clamp(2500 / distance, 0.12, 1.0),
             Crack = distance < 2500 ? 1 : 0,
         });
+        ship.SprayBurst += strength =>
+        {
+            _slamAge = 0;
+            _slamAmp = 0.25f + 0.55f * (float)strength;
+            _slamFreq = 34 + 12 * Noise01();
+        };
     }
 
     public override void _Ready()
@@ -67,10 +81,7 @@ public partial class WeatherAudio : AudioStreamPlayer
         var s = _ship.State;
 
         // Apparent wind where you stand: true wind (with gusts) minus our own way through the water.
-        var wind = _ship.Dynamics.Wind;
-        var (we, wn) = SeaFrame.HeadingVector(wind.From + Math.PI);
-        var (se, sn) = SeaFrame.HeadingVector(s.CourseOverGround);
-        double ae = we * wind.Speed - se * s.SpeedOverGround, an = wn * wind.Speed - sn * s.SpeedOverGround;
+        var (ae, an) = _ship.Dynamics.Wind.ApparentOver(s);
         float apparent = (float)Math.Sqrt(ae * ae + an * an);
         // Higher up, more exposed: the bridge wing is windier than the walkway between the stacks.
         float height = Mathf.Clamp((_player.GlobalPosition.Y - ShipLayout.MainDeck) / 25f, 0, 1);
@@ -82,6 +93,13 @@ public partial class WeatherAudio : AudioStreamPlayer
         _whistleFreq = 420 + apparent * 14;
         _rainAmp = (float)w.Rain * 0.5f;
         _indoor = ShipLayout.IsIndoors(_player.GlobalPosition) ? 1 : 0;
+
+        // Wipers: only heard from inside the bridge room, where they are a foot from your head.
+        var wipers = _ship.Wipers;
+        bool onBridge = ShipLayout.Shelters[0].HasPoint(_player.GlobalPosition);
+        _wiper = onBridge && wipers.Moving ? 1 : 0;
+        _wiperWater = Mathf.Clamp((float)Math.Max(_ship.GlassWetness, _ship.WindowSalt), 0.15f, 1);
+        if (onBridge && wipers.Turned) _clunk = 1;
 
         Fill();
     }
@@ -100,6 +118,7 @@ public partial class WeatherAudio : AudioStreamPlayer
             _sWhistleFreq += (_whistleFreq - _sWhistleFreq) * ease;
             _sRainAmp += (_rainAmp - _sRainAmp) * ease;
             _sIndoor += (_indoor - _sIndoor) * doorEase;
+            _sWiper += (_wiper - _sWiper) * doorEase;
 
             float aWind = 1 - Mathf.Exp(-Mathf.Tau * _sWindCut / MixRate);
             float windGain = Mathf.Sqrt(MixRate / (2 * _sWindCut)) * 0.35f; // low-passed noise is quiet: make up the level
@@ -108,6 +127,7 @@ public partial class WeatherAudio : AudioStreamPlayer
             float aIndoor = 1 - Mathf.Exp(-Mathf.Tau * 280 / MixRate);
 
             float thunder = ThunderSample(dt);
+            float ship = SlamSample(dt) + WiperSample(dt);
             var frame = _frame;
             for (int c = 0; c < 2; c++)
             {
@@ -134,7 +154,8 @@ public partial class WeatherAudio : AudioStreamPlayer
                 _indoorLp1[c] += aIndoor * (outside - _indoorLp1[c]);
                 _indoorLp2[c] += aIndoor * (_indoorLp1[c] - _indoorLp2[c]);
                 float inside = _indoorLp2[c] * 0.55f + rainSound * 0.06f; // a little patter on the glass
-                frame[c] = Mathf.Tanh(Mathf.Lerp(outside, inside, _sIndoor) * 0.9f);
+                float swish = (n - _rainLp[c]) * 0.05f * _sWiper * _wiperWater; // blade on wet glass
+                frame[c] = Mathf.Tanh((Mathf.Lerp(outside, inside, _sIndoor) + ship + swish) * 0.9f);
             }
             _playback.PushFrame(new Vector2(frame[0], frame[1]));
         }
@@ -161,6 +182,33 @@ public partial class WeatherAudio : AudioStreamPlayer
             sum += (rumble + crack) * r.Loudness;
         }
         return sum;
+    }
+
+    /// <summary>A slam: a low, fast-decaying boom with some rumble, the hull ringing for a moment.</summary>
+    private float SlamSample(float dt)
+    {
+        if (_slamAge > 2) return 0;
+        _slamAge += dt;
+        _slamPhase += Mathf.Tau * _slamFreq * dt;
+        _slamBrown = Mathf.Clamp(_slamBrown * 0.995f + Noise() * 0.05f, -1, 1);
+        float env = (1 - Mathf.Exp(-_slamAge / 0.012f)) * Mathf.Exp(-_slamAge / 0.4f);
+        return (Mathf.Sin(_slamPhase) * 0.8f + _slamBrown * 0.9f) * env * _slamAmp;
+    }
+
+    /// <summary>Wiper motors (a low buzz while the blades move) and the clunk when they turn round.</summary>
+    private float WiperSample(float dt)
+    {
+        _motorPhase += Mathf.Tau * 96 * dt;
+        float motor = (Mathf.Sin(_motorPhase) * 0.6f + Mathf.Sin(_motorPhase * 2) * 0.25f) * 0.035f * _sWiper;
+        float clunk = 0;
+        if (_clunk > 0.001f)
+        {
+            _clunkPhase += Mathf.Tau * 70 * dt;
+            clunk = (Mathf.Sin(_clunkPhase) * 0.12f + Noise() * 0.05f * _clunk) * _clunk;
+            _clunk *= Mathf.Exp(-dt / 0.05f);
+        }
+        else _clunkPhase = 0;
+        return motor + clunk;
     }
 
     // xorshift32: cheap noise in the audio loop.

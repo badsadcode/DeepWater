@@ -26,6 +26,12 @@ Where the crew and the cat come from: [`docs/ASSETS.md`](docs/ASSETS.md)
 | **Fog: the world ends at the glass** | **Rain clutter on the radar** |
 | ![Fog](docs/screens/wx_fog_bridge.webp) | ![Radar rain](docs/screens/wx_radar_rain.webp) |
 
+| **A gale slam, seen from the bridge wing** | **The same slam from the foredeck** |
+|---|---|
+| ![Spray from the wing](docs/screens/spray_wing.webp) | ![Spray from the foredeck](docs/screens/spray_fore.webp) |
+| **Rain, wipers off** | **Wipers on slow (the top fringe is out of the blade's reach)** |
+| ![Wipers off](docs/screens/wipers_off.webp) | ![Wipers slow](docs/screens/wipers_slow.webp) |
+
 *(Greybox. Rendered headless with Godot's software OpenGL fallback; the real renderer looks better.)*
 
 ## What's here (first playable)
@@ -59,6 +65,12 @@ with 2,500-odd boxes on deck, a crew of five and **Haddock**, the ship's cat.
   bridge windows, wet decks going glossy, whitecaps, clouds drifting downwind, lightning flickering
   inside distant clouds, fog that swallows the bow. Synthesised wind, rain and thunder, muffled once
   you're indoors. The sea builds with the wind and swings round slowly when it shifts.
+- **Spray over the bow**: steam into a head sea and the bow slams. Spray goes up off the flare and
+  streams aft on the wind, and a thud comes up through the steel. In a force 6 that happens about once a
+  minute; in a gale, on most waves. Only a really big slam in a gale gets salt as far as the bridge windows.
+- **Wipers**: straight-line wipers on every front window, run from the switch on the console (E:
+  auto / off / intermittent / slow / fast). Auto follows the rain and spray. The blades clear a strip
+  that beads up again as the rain refills it. You can hear the motors, the swish and the clunk.
 - **The shipping forecast**, four times a day at the BBC's times, for the sea area you're in:
   *"Plymouth: West 4 to 6. Rain, then fair, then rain. Moderate, occasionally poor. Rough."*
 - **The horn.** Hold **H**. Also press **J**. PITIPEWPEW WIW WIW.
@@ -71,7 +83,7 @@ with 2,500-odd boxes on deck, a crew of five and **Haddock**, the ship's cat.
 | | |
 |---|---|
 | Walk / sprint / jump | WASD · Shift · Space |
-| Use (helm, crew, cat, read a screen) | E |
+| Use (helm, crew, cat, read a screen, wiper switch) | E |
 | Reading a screen | mouse wheel = radar range / chart zoom · E or Esc to step back |
 | Zoom (binoculars-lite) | right mouse (hold) |
 | Horn | **H** (hold) · J (don't) |
@@ -107,18 +119,19 @@ Screenshots from the command line (handy for reviews, and for whichever AI inher
 godot --path . -- --shot=bridge.png --view=wing --time=03:47 --frames=90
 ```
 
-Views: `bridge`, `helm`, `wing`, `deck`, `bow`, `stern`, `aft`, `haddock`.
+Views: `bridge`, `helm`, `wing`, `deck`, `bow`, `fore`, `stern`, `aft`, `haddock`.
 Also `--examine=radar|ecdis|conning|ais|load` (lean in to a screen), `--retro=off|crisp|ps1|chunky`, `--size=1280x720`,
-`--weather=fair|cloudy|rain|showers|gale|thunder|fog`.
+`--weather=fair|cloudy|rain|showers|gale|thunder|fog`, `--wipers=auto|off|intermittent|slow|fast`,
+`--spray=1 [--sprayat=12]` (throw bow spray that many frames before the shot). A later flag overrides an earlier one.
 
 ## Layout
 
 ```
-src/Sim/      pure C# simulation: ship dynamics, waves and sea state, weather and forecasts, hull motion, cargo, hydrostatics, traffic, geo, clock, saves (no Godot)
-src/Game/     Godot nodes: ship controller, world anchor, ship builder, ocean, sky, rain, weather audio, traffic, player, crew, Haddock, HUD, horn, retro view
+src/Sim/      pure C# simulation: ship dynamics, waves and sea state, weather and forecasts, bow spray, wipers, hull motion, cargo, hydrostatics, traffic, geo, clock, saves (no Godot)
+src/Game/     Godot nodes: ship controller, world anchor, ship builder, ocean, sky, rain, spray, wipers, weather audio, traffic, player, crew, Haddock, HUD, horn, retro view
 src/Game/Instruments/  the bridge screens: radar, ECDIS, conning, AIS, load/stability, pixel font
-shaders/      ocean, sky (clouds, lightning), rain drops, window glass (rain on it), retro dither
-tests/        xUnit tests for src/Sim (62 of them, run headless)
+shaders/      ocean, sky (clouds, lightning), rain drops, window glass (rain, wipers), retro dither
+tests/        xUnit tests for src/Sim (75 of them, run headless)
 tools/assets/ generate.sh + the crew faction file: regenerates NPC GLBs from BadCharacters / BadZoo
 assets/generated/  the generated GLBs (+ recipes), committed so the game opens without Node.js
 docs/         design brief, architecture, asset pipeline

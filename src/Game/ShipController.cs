@@ -52,12 +52,16 @@ public partial class ShipController : Node
             _override = value;
             WeatherNow = CurrentWeather();
             Sea.Reset(WeatherNow); // jump straight to the developed sea: it's a test switch, not weather
+            Wetness = GlassWetness = WeatherNow.Rain > 0.1 ? 1 : 0;
         }
     }
     private WeatherKind? _override;
 
     /// <summary>How wet the decks are, 0..1. Rain wets them in minutes; they dry in about half an hour.</summary>
     public double Wetness { get; private set; }
+
+    /// <summary>How wet the bridge windows are from rain, 0..1. Glass beads up in seconds, not minutes.</summary>
+    public double GlassWetness { get; private set; }
 
     /// <summary>The latest shipping forecast (text) and when it was broadcast.</summary>
     public string LastForecast { get; private set; } = "";
@@ -75,6 +79,33 @@ public partial class ShipController : Node
         }
         return 1947;
     }
+
+    // ---- spray and wipers
+
+    /// <summary>A slam at the bow threw spray, of this strength (0.15..1). Fired from the sim step.</summary>
+    public event Action<double>? SprayBurst;
+
+    /// <summary>The bridge window wipers: one switch, every front pane (see the console panel).</summary>
+    public Wipers Wipers { get; } = new();
+
+    /// <summary>Salt water sitting on the bridge windows, 0..1: blown spume in a gale, and the odd slam big enough to reach.</summary>
+    public double WindowSalt { get; private set; }
+
+    /// <summary>How fast water is landing on the windows right now, 0..1: rain, spume, spray arriving. Drives the wipers.</summary>
+    public double WindowWater { get; private set; }
+
+    /// <summary>Stem to bridge front, metres: how far spray has to fly to hit the windows.</summary>
+    public static float BowToBridge => ShipLayout.HalfLength + ShipLayout.HouseFront;
+
+    /// <summary>Spray-throwing slams at the bow since the voyage (session) began.</summary>
+    public int Slams { get; private set; }
+
+    /// <summary>Testing: throw spray as if the bow had just slammed (DevShots --spray).</summary>
+    public void DebugSpray(double strength) => SprayBurst?.Invoke(strength);
+
+    private readonly BowSpray _bowSpray = new();
+    private readonly List<(double At, double Strength)> _sprayInFlight = new();
+    private double _splash;
 
     /// <summary>Other shipping within radar range.</summary>
     public TrafficSim Traffic { get; private set; } = new(1);
@@ -144,7 +175,7 @@ public partial class ShipController : Node
         WeatherNow = CurrentWeather();
         Sea = new SeaState(seed, WeatherNow);
         Dynamics.Wind = new Wind(WeatherNow.WindFrom, WeatherNow.WindSpeed);
-        Wetness = WeatherNow.Rain > 0.1 ? 1 : 0;
+        Wetness = GlassWetness = WeatherNow.Rain > 0.1 ? 1 : 0;
         _restricted = WeatherNow.RestrictedVisibility;
         _nextForecast = NextBroadcast(Clock.Now);
         LastForecast = Forecast.For(Weather, Position, Clock.Now);
@@ -168,6 +199,9 @@ public partial class ShipController : Node
         Wetness = WeatherNow.Rain > 0.05
             ? Math.Min(1, Wetness + sim * WeatherNow.Rain / 90)
             : Math.Max(0, Wetness - sim / 1800);
+        GlassWetness = WeatherNow.Rain > 0.03
+            ? Math.Min(1, GlassWetness + sim * (0.05 + WeatherNow.Rain * 0.25))
+            : Math.Max(0, GlassWetness - sim / 900);
 
         if (WeatherNow.RestrictedVisibility != _restricted)
         {
@@ -235,6 +269,42 @@ public partial class ShipController : Node
         double pitch = Motion.Pitch + Math.Atan2(Condition.Trim, Hull.Length);
         double heave = Motion.Heave - Condition.Sinkage(Hull);
         Pose = new Transform3D(GodotSea.Attitude(State.Heading, pitch, Motion.Roll), new Vector3(0, (float)heave, 0));
+
+        StepSpray(delta, sim);
+    }
+
+    /// <summary>
+    /// Slams at the bow, the spray that (rarely) flies far enough to hit the bridge windows, spume in
+    /// a gale, and the wipers that deal with all of it. Slams run on sim time; the glass and the wipers
+    /// on real time, so the blades don't go cartoon-fast under time compression.
+    /// </summary>
+    private void StepSpray(double real, double sim)
+    {
+        double headwind = Dynamics.Wind.HeadwindOver(State);
+        double burst = _bowSpray.Step(sim, BowSpray.RelativeWater(Waves, Hull, State, Motion, Clock.Seconds));
+        if (burst > 0)
+        {
+            Slams++;
+            SprayBurst?.Invoke(burst);
+            if (BowSpray.FlightTime(burst, headwind, BowToBridge) is { } flight) _sprayInFlight.Add((Clock.Seconds + flight, burst));
+        }
+
+        double landed = 0;
+        for (int i = _sprayInFlight.Count - 1; i >= 0; i--)
+        {
+            if (Clock.Seconds < _sprayInFlight[i].At) continue;
+            landed = Math.Max(landed, _sprayInFlight[i].Strength);
+            _sprayInFlight.RemoveAt(i);
+        }
+        _splash = Math.Max(_splash * Math.Exp(-real / 1.2), landed);
+
+        // Force 9 and up, steaming into it: the wind tears the tops off the crests and salt flies everywhere.
+        double spume = Math.Clamp((WeatherNow.WindSpeed - 18) / 8, 0, 1) * Math.Clamp((headwind - 15) / 15, 0, 1);
+        WindowWater = Math.Clamp(WeatherNow.Rain + spume * 0.5 + _splash, 0, 1);
+        // Salt stays until it's wiped or washed: it only fades slowly (rain rinses it into the general wet).
+        WindowSalt = Math.Clamp(Math.Max(WindowSalt - real / 600, Math.Max(spume * 0.8, landed)), 0, 1);
+
+        Wipers.Step(real, WindowWater);
     }
 
     /// <summary>Raises CPA alarms; the first time a target turns dangerous, time compression drops to ×1.</summary>

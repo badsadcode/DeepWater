@@ -9,11 +9,13 @@ namespace DeepWater.Game;
 ///
 ///   godot --path . -- --shot=out.png --view=bridge --frames=120 --time=13:30 --lock=0
 ///
-/// Views: bridge, wing, deck, bow, stern, aft, haddock, helm. Quits after the shot.
+/// Views: bridge, wing, deck, bow, fore, stern, aft, haddock, helm. Quits after the shot.
 ///   --examine=radar|ecdis|conning|ais|load   lean in to read that bridge screen
 ///   --retro=off|crisp|ps1|chunky             picture mode (default: the game's default)
 ///   --size=1280x720                          window size
 ///   --weather=fair|cloudy|rain|showers|gale|thunder|fog   hold that weather (default: the timeline)
+///   --wipers=auto|off|intermittent|slow|fast  wiper switch
+///   --spray=0.9 [--sprayat=12]               throw a bow spray burst of that strength, N frames before the shot
 /// </summary>
 public partial class DevShots : Node
 {
@@ -24,6 +26,8 @@ public partial class DevShots : Node
     private BridgeInstruments _instruments = null!;
     private RetroView _retro = null!;
     private string? _examine;
+    private double _spray;
+    private int _sprayAt = 12;
 
     public void Bind(ShipController ship, PlayerController player, BridgeInstruments instruments, RetroView retro)
     {
@@ -36,7 +40,8 @@ public partial class DevShots : Node
     public override void _Ready()
     {
         Name = "DevShots";
-        var args = OS.GetCmdlineUserArgs().Select(a => a.Split('=', 2)).Where(a => a.Length == 2).ToDictionary(a => a[0], a => a[1]);
+        var args = OS.GetCmdlineUserArgs().Select(a => a.Split('=', 2)).Where(a => a.Length == 2)
+            .GroupBy(a => a[0]).ToDictionary(g => g.Key, g => g.Last()[1]); // a later flag overrides an earlier one
         if (!args.TryGetValue("--shot", out _path)) { SetProcess(false); return; }
         if (args.TryGetValue("--frames", out var f)) _frames = int.Parse(f);
         if (args.TryGetValue("--time", out var t))
@@ -54,6 +59,7 @@ public partial class DevShots : Node
             "wing" => (new Vector3(22, bridge, 111.8f), 0.25f, -0.3f),
             "deck" => (new Vector3(22.3f, deck, 60), 0f, 0.05f),
             "bow" => (new Vector3(0, deck, -138), Mathf.Pi, 0.12f),
+            "fore" => (new Vector3(-21.5f, deck + 1.5f, -95), -0.45f, 0.15f),
             "stern" => (new Vector3(12, deck, 146), Mathf.Pi + 0.3f, 0.35f),
             "aft" => (new Vector3(-2, deck, 136), Mathf.Pi * 0.75f, -0.1f),
             "haddock" => (new Vector3(1.6f, deck, 139.6f), 2.55f, -0.45f),
@@ -79,12 +85,17 @@ public partial class DevShots : Node
         args.TryGetValue("--examine", out _examine);
         if (args.TryGetValue("--weather", out var wx) && Enum.TryParse<DeepWater.Sim.WeatherKind>(wx, true, out var kind))
             _ship.WeatherOverride = kind;
+        if (args.TryGetValue("--wipers", out var wp) && Enum.TryParse<DeepWater.Sim.WiperMode>(wp, true, out var mode))
+            _ship.Wipers.Mode = mode;
+        if (args.TryGetValue("--spray", out var sp)) _spray = double.Parse(sp, System.Globalization.CultureInfo.InvariantCulture);
+        if (args.TryGetValue("--sprayat", out var sa)) _sprayAt = int.Parse(sa);
     }
 
     public override void _Process(double delta)
     {
         // Lean in a little after start, once the screens exist and have drawn.
         if (_examine is not null && _frames == 60 && _instruments.Find(_examine) is { } screen) _player.Examine(screen);
+        if (_spray > 0 && _frames == _sprayAt) { _ship.DebugSpray(_spray); GD.Print($"DevShots: spray at frame delta {delta:0.000} s"); }
         if (--_frames > 0) return;
         var image = GetViewport().GetTexture().GetImage();
         image.SavePng(_path!);

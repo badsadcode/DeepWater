@@ -21,6 +21,7 @@ namespace DeepWater.Game;
 ///   │           │   ├─ SkyAndSun, Ocean, Traffic
 ///   │           └─ Ship (ShipBuilder)     static, at the origin: hull, house, bridge, cargo
 ///   │               ├─ HelmStation, Horn, Instruments (5 screens)
+///   │               ├─ Wipers (blades + console switch), BowSpray
 ///   │               ├─ crew…, Haddock
 ///   │               └─ Player
 ///   ├─ WeatherAudio               wind, rain, thunder (muffled indoors)
@@ -64,6 +65,12 @@ public partial class Main : Node
         model.BuildCargo(ship.Cargo);
         model.AddChild(new HelmStation { Name = "Helm" });
         model.AddChild(new ShipHorn());
+        var wipers = new BridgeWipers();
+        wipers.Bind(ship, model.WindowGlass);
+        model.AddChild(wipers);
+        var spray = new SprayView();
+        spray.Bind(ship, sky);
+        model.AddChild(spray);
         var instruments = new BridgeInstruments();
         instruments.Bind(ship, sky);
         model.AddChild(instruments);
@@ -150,7 +157,7 @@ public partial class Main : Node
             _ship.WeatherOverride = WeatherCycle[(i + 1) % WeatherCycle.Length];
             Notifications.Post(_ship.WeatherOverride is { } k ? $"Weather held: {k} (F8 to change, test only)" : "Weather: following the forecast");
         }
-        _model.SetWeather((float)_ship.Wetness, (float)_ship.WeatherNow.Rain);
+        _model.SetWeather((float)_ship.Wetness);
         if (Input.IsActionJustPressed(Controls.TimeFaster)) _ship.Clock.Faster();
         if (Input.IsActionJustPressed(Controls.TimeSlower)) _ship.Clock.Slower();
     }

@@ -20,7 +20,7 @@ public partial class BridgeHud : CanvasLayer
         "WASD walk · Shift sprint · Space jump · E use / read a screen · RMB zoom · H horn · J ???\n" +
         "At the helm: A/D wheel (or autopilot ±1°) · W/S telegraph · Space midships · P autopilot · Z/X bow thruster\n" +
         "Reading a screen: mouse wheel range/zoom · E or Esc step back\n" +
-        "[ / ] time compression · F5 save · F9 load · F6 horizon comfort · F7 picture · F8 weather (test) · F2 readout · Esc mouse · F1 hide help";
+        "[ / ] time compression · F5 save · F9 load · F6 horizon comfort · F7 picture · F8 weather (test) · wipers: E on the console switch · F2 readout · Esc mouse · F1 hide help";
 
     public void Bind(ShipController ship, PlayerController player)
     {
@@ -106,7 +106,9 @@ public partial class BridgeHud : CanvasLayer
             $"{_ship.Cargo.Count} boxes aboard\n" +
             $"WEATHER {_ship.Weather.KindAt(_ship.Clock.Now)}{(_ship.WeatherOverride is null ? "" : " (held)")}   " +
             $"{Forecast.Compass(_ship.WeatherNow.WindFrom)} {_ship.WeatherNow.Beaufort}   cloud {_ship.WeatherNow.Cloud * 100:0}%   " +
-            $"rain {_ship.WeatherNow.Rain * 100:0}%   vis {_ship.WeatherNow.Visibility / SeaFrame.MetresPerNauticalMile:0.0} nm   wet {_ship.Wetness * 100:0}%" +
+            $"rain {_ship.WeatherNow.Rain * 100:0}%   vis {_ship.WeatherNow.Visibility / SeaFrame.MetresPerNauticalMile:0.0} nm   wet {_ship.Wetness * 100:0}%\n" +
+            $"WIPERS {Wipers.Describe(_ship.Wipers.Mode).ToUpperInvariant()}{(_ship.Wipers.Mode == WiperMode.Auto ? $" ({Wipers.Describe(_ship.Wipers.Running)})" : "")}   " +
+            $"glass: water {_ship.WindowWater * 100:0}%  salt {_ship.WindowSalt * 100:0}%   bow slams {_ship.Slams}" +
             (_player.AtHelm ? "\n— AT THE HELM —" : "");
     }
 
