@@ -1,0 +1,113 @@
+{
+  "generator": "BadCharacters",
+  "made": "2026-12-14T08:32:24.943Z",
+  "options": {
+    "count": 5,
+    "seed": 11,
+    "styles": [
+      "realistic"
+    ],
+    "races": [
+      "human"
+    ],
+    "theme": "casual",
+    "faction": "deepwater_crew",
+    "clips": [
+      "Idle",
+      "Walk",
+      "Run",
+      "LadderUp",
+      "LadderDown",
+      "OpenDoor",
+      "CloseDoor",
+      "SitIdle",
+      "SitType",
+      "SitEat",
+      "SitDrink",
+      "Talk",
+      "Wave",
+      "Drink",
+      "Hammer",
+      "Weld",
+      "FishCast",
+      "DropAnchor",
+      "RaiseAnchor",
+      "Sleep"
+    ],
+    "categories": [],
+    "lods": true,
+    "recipes": true
+  },
+  "characters": [
+    {
+      "file": "001_able-seaman-mesh.glb",
+      "name": "Able seaman Mesh",
+      "seed": 11,
+      "style": "realistic",
+      "race": "human",
+      "theme": "worker",
+      "faction": "deepwater_crew",
+      "role": "ab",
+      "height": 1.679,
+      "triangles": 2976,
+      "clips": 20,
+      "kb": 553
+    },
+    {
+      "file": "002_engineer-bonebridge.glb",
+      "name": "Engineer Bonebridge",
+      "seed": 112,
+      "style": "realistic",
+      "race": "human",
+      "theme": "worker",
+      "faction": "deepwater_crew",
+      "role": "engineer",
+      "height": 1.626,
+      "triangles": 3016,
+      "clips": 20,
+      "kb": 589
+    },
+    {
+      "file": "003_bosun-vertex.glb",
+      "name": "Bosun Vertex",
+      "seed": 213,
+      "style": "realistic",
+      "race": "human",
+      "theme": "worker",
+      "faction": "deepwater_crew",
+      "role": "bosun",
+      "height": 1.639,
+      "triangles": 3048,
+      "clips": 20,
+      "kb": 582
+    },
+    {
+      "file": "004_deck-officer-skinner.glb",
+      "name": "Deck officer Skinner",
+      "seed": 314,
+      "style": "realistic",
+      "race": "human",
+      "theme": "worker",
+      "faction": "deepwater_crew",
+      "role": "officer",
+      "height": 1.545,
+      "triangles": 2888,
+      "clips": 20,
+      "kb": 604
+    },
+    {
+      "file": "005_cook-lowpoly.glb",
+      "name": "Cook Lowpoly",
+      "seed": 415,
+      "style": "realistic",
+      "race": "human",
+      "theme": "worker",
+      "faction": "deepwater_crew",
+      "role": "cook",
+      "height": 1.977,
+      "triangles": 2728,
+      "clips": 20,
+      "kb": 530
+    }
+  ]
+}

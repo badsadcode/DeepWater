@@ -1,0 +1,16 @@
+# Godot
+.godot/
+/android/
+*.translation
+export_presets.cfg
+
+# .NET
+.mono/
+bin/
+obj/
+*.user
+.vs/
+.idea/
+
+# Asset generator checkouts (tools/assets/generate.sh)
+.cache/

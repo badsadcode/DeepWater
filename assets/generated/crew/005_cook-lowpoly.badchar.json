@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "name": "Cook Lowpoly",
+  "seed": 415,
+  "style": "realistic",
+  "theme": "worker",
+  "body": {
+    "race": "human",
+    "shape": {},
+    "height": 1.977,
+    "gender": 0.176,
+    "muscle": 0.385,
+    "fat": 0.606,
+    "headScale": 0.943,
+    "roundness": 0.722,
+    "legLength": 0.096,
+    "skin": "#b57b55"
+  },
+  "face": {
+    "eyes": "dot",
+    "iris": "#5a3a6a",
+    "mouth": "small",
+    "brows": "none",
+    "browColor": "#2a1d14",
+    "blush": true,
+    "nose": true,
+    "ears": true
+  },
+  "outfit": {
+    "hair": {
+      "id": "none",
+      "color": "#5a3a22",
+      "color2": "#5a3a22"
+    },
+    "beard": {
+      "id": "none",
+      "color": "#5a3a22",
+      "color2": "#5a3a22"
+    },
+    "head": {
+      "id": "bandana",
+      "color": "#4a5a68",
+      "color2": "#c8ff00"
+    },
+    "mask": {
+      "id": "none",
+      "color": "#4a5a68",
+      "color2": "#ffffff"
+    },
+    "top": {
+      "id": "tee",
+      "color": "#2b2f36",
+      "color2": "#ffffff"
+    },
+    "bottom": {
+      "id": "pants",
+      "color": "#1f3a5f",
+      "color2": "#c8ff00"
+    },
+    "legs": {
+      "id": "none",
+      "color": "#4a5a68",
+      "color2": "#f2c200"
+    },
+    "feet": {
+      "id": "boots",
+      "color": "#1f3a5f",
+      "color2": "#ffffff"
+    },
+    "hands": {
+      "id": "none",
+      "color": "#e0601b",
+      "color2": "#f2c200"
+    },
+    "armor": {
+      "id": "none",
+      "color": "#4a5a68",
+      "color2": "#f2c200"
+    },
+    "belt": {
+      "id": "belt",
+      "color": "#4a5a68",
+      "color2": "#c8ff00"
+    },
+    "back": {
+      "id": "none",
+      "color": "#4a5a68",
+      "color2": "#f2c200"
+    },
+    "neck": {
+      "id": "none",
+      "color": "#2b2f36",
+      "color2": "#f2c200"
+    },
+    "prop": {
+      "id": "none",
+      "color": "#5a3c22",
+      "color2": "#3a2a1a"
+    }
+  },
+  "rig": {
+    "restPose": "T"
+  },
+  "mesh": {
+    "detail": "medium",
+    "shading": "smooth",
+    "morphs": false,
+    "upperLayers": false,
+    "splitGarments": false,
+    "lods": true,
+    "clips": [
+      "Idle",
+      "Walk",
+      "Run",
+      "Wave",
+      "LadderUp",
+      "LadderDown",
+      "OpenDoor",
+      "CloseDoor",
+      "Hammer",
+      "Weld",
+      "FishCast",
+      "SitIdle",
+      "SitEat",
+      "SitDrink",
+      "SitType",
+      "Drink",
+      "Talk",
+      "Sleep",
+      "DropAnchor",
+      "RaiseAnchor"
+    ]
+  },
+  "faction": {
+    "id": "deepwater_crew",
+    "role": "cook"
+  }
+}

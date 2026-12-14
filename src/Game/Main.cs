@@ -1,0 +1,111 @@
+using DeepWater.Sim;
+using Godot;
+
+namespace DeepWater.Game;
+
+/// <summary>
+/// Builds the first playable: a laden container ship in the Western Approaches at 03:47, on autopilot
+/// for New York, with a crew of five and one cat. Everything is assembled in code so the scene file
+/// stays trivial and the wiring is readable in one place.
+///
+/// Scene graph:
+///   Main
+///   ├─ ShipController        simulation (runs first)
+///   ├─ WorldEnvironment
+///   ├─ World (WorldAnchor)    inverse ship pose: sea, sky lights, everything not aboard
+///   │   ├─ SkyAndSun
+///   │   └─ Ocean
+///   ├─ Ship (ShipBuilder)     static, at the origin: hull, house, bridge, cargo
+///   │   ├─ HelmStation, Horn
+///   │   ├─ crew…, Haddock
+///   │   └─ Player
+///   ├─ Hud
+///   └─ SaveSystem
+/// </summary>
+public partial class Main : Node3D
+{
+    private const string Crew = "res://assets/generated/crew/";
+
+    public override void _Ready()
+    {
+        Controls.Register();
+
+        var ship = new ShipController();
+        AddChild(ship);
+
+        var world = new WorldAnchor();
+        world.Bind(ship);
+        var sky = new SkyAndSun();
+        sky.Bind(ship, world);
+        var ocean = new OceanSurface();
+        ocean.Bind(ship);
+        AddChild(new WorldEnvironment { Environment = sky.Environment });
+        AddChild(world);
+        world.AddChild(sky);
+        world.AddChild(ocean);
+
+        var model = new ShipBuilder();
+        AddChild(model);
+        model.BuildCargo(ship.Cargo);
+        model.AddChild(new HelmStation { Name = "Helm" });
+        model.AddChild(new ShipHorn());
+
+        var player = new PlayerController();
+        player.Bind(ship);
+        model.AddChild(player);
+        player.Position = ShipLayout.HelmPosition + new Vector3(2, 0.1f, 2.5f);
+
+        float deck = ShipLayout.MainDeck, bridge = ShipLayout.BridgeDeck;
+        model.AddChild(new CrewMember(Crew + "004_deck-officer-skinner.glb", "Officer Skinner", "Idle",
+            new[] { new Vector3(-4, bridge, 109.6f) }, Mathf.Pi,
+            "Steady on two-six-five. Coffee's in the pantry.", "Radar's quiet. Too quiet. No, it's just quiet.",
+            "If the cat gets on the chart table again, it's your watch."));
+        model.AddChild(new CrewMember(Crew + "003_bosun-vertex.glb", "Bosun Vertex", "Hammer",
+            new[] { new Vector3(22.4f, deck, 100), new Vector3(22.4f, deck, 40), new Vector3(22.4f, deck, -20), new Vector3(22.4f, deck, -60) }, Mathf.Pi,
+            "Lashings are fine. Mostly.", "Mind the rust on bay nine. I'm getting to it.", "That cat has been in every hold on this ship."));
+        model.AddChild(new CrewMember(Crew + "001_able-seaman-mesh.glb", "AB Mesh", "Hammer",
+            new[] { new Vector3(-6, deck, -133.5f) }, -Mathf.Pi / 2,
+            "Chipping rust. Forever. It's a lifestyle.", "You can see dolphins from up here sometimes."));
+        model.AddChild(new CrewMember(Crew + "002_engineer-bonebridge.glb", "Engineer Bonebridge", "Weld",
+            new[] { new Vector3(10, deck, 142.4f) }, 0,
+            "Mooring winch brake. Don't ask.", "Engine room's twelve degrees warmer than your cabin. You're welcome to visit."));
+        model.AddChild(new CrewMember(Crew + "005_cook-lowpoly.glb", "Cook Lowpoly", "Drink",
+            new[] { new Vector3(-5, deck, 139) }, 0,
+            "Fish on Friday. If someone catches one.", "Haddock gets the scraps. Haddock is not a fish, before you ask."));
+
+        var haddock = new Haddock();
+        haddock.Bind(player);
+        model.AddChild(haddock);
+
+        var hud = new BridgeHud();
+        hud.Bind(ship, player);
+        AddChild(hud);
+
+        var saves = new SaveSystem();
+        saves.Bind(ship, player, model);
+        AddChild(saves);
+
+        var shots = new DevShots();
+        shots.Bind(ship, player);
+        AddChild(shots);
+
+        var c = ship.Condition;
+        GD.Print($"Deep Water: {Geo.Ports[ship.Route.From].Name} → {Geo.Ports[ship.Route.To].Name}, {ship.Route.DistanceNm:0} nm. " +
+                 $"{ship.Cargo.Count} boxes, draft {c.MeanDraft:0.0} m, GM {c.GM:0.00} m, roll period {c.RollPeriod:0} s. Haddock is aboard.");
+
+        _player = player;
+    }
+
+    private PlayerController _player = null!;
+
+    public override void _Process(double delta)
+    {
+        if (Input.IsActionJustPressed(Controls.ComfortCycle))
+        {
+            _player.HorizonLock = _player.HorizonLock switch { < 0.25f => 0.5f, < 0.75f => 1f, _ => 0f };
+            Notifications.Post($"Horizon comfort: {_player.HorizonLock * 100:0}% (0 = horizon moves, 100 = horizon level)");
+        }
+        if (Input.IsActionJustPressed(Controls.TimeFaster)) GetNode<ShipController>("ShipController").Clock.Faster();
+        if (Input.IsActionJustPressed(Controls.TimeSlower)) GetNode<ShipController>("ShipController").Clock.Slower();
+    }
+}

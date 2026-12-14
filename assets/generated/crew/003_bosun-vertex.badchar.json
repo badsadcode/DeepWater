@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "name": "Bosun Vertex",
+  "seed": 213,
+  "style": "realistic",
+  "theme": "worker",
+  "body": {
+    "race": "human",
+    "shape": {},
+    "height": 1.639,
+    "gender": 0.886,
+    "muscle": 0.619,
+    "fat": 0.54,
+    "headScale": 0.943,
+    "roundness": 0.539,
+    "legLength": -0.309,
+    "skin": "#6b4029"
+  },
+  "face": {
+    "eyes": "tall",
+    "iris": "#5a3a6a",
+    "mouth": "frown",
+    "brows": "none",
+    "browColor": "#6b4a2a",
+    "blush": true,
+    "nose": true,
+    "ears": true
+  },
+  "outfit": {
+    "hair": {
+      "id": "short",
+      "color": "#4a2f1b",
+      "color2": "#4a2f1b"
+    },
+    "beard": {
+      "id": "none",
+      "color": "#4a2f1b",
+      "color2": "#4a2f1b"
+    },
+    "head": {
+      "id": "hardhat",
+      "color": "#f2c200",
+      "color2": "#ffffff"
+    },
+    "mask": {
+      "id": "none",
+      "color": "#2b2f36",
+      "color2": "#f2c200"
+    },
+    "top": {
+      "id": "longsleeve",
+      "color": "#e0601b",
+      "color2": "#f2c200"
+    },
+    "bottom": {
+      "id": "pants",
+      "color": "#2b2f36",
+      "color2": "#c8ff00"
+    },
+    "legs": {
+      "id": "none",
+      "color": "#4a5a68",
+      "color2": "#f2c200"
+    },
+    "feet": {
+      "id": "boots",
+      "color": "#4a5a68",
+      "color2": "#ffffff"
+    },
+    "hands": {
+      "id": "gloves",
+      "color": "#4a5a68",
+      "color2": "#ffffff"
+    },
+    "armor": {
+      "id": "hivis",
+      "color": "#f2c200",
+      "color2": "#f2c200"
+    },
+    "belt": {
+      "id": "belt",
+      "color": "#4a5a68",
+      "color2": "#c8ff00"
+    },
+    "back": {
+      "id": "none",
+      "color": "#2b2f36",
+      "color2": "#f2c200"
+    },
+    "neck": {
+      "id": "none",
+      "color": "#1f3a5f",
+      "color2": "#c8ff00"
+    },
+    "prop": {
+      "id": "none",
+      "color": "#7a5532",
+      "color2": "#d8cfb8"
+    }
+  },
+  "rig": {
+    "restPose": "T"
+  },
+  "mesh": {
+    "detail": "medium",
+    "shading": "smooth",
+    "morphs": false,
+    "upperLayers": false,
+    "splitGarments": false,
+    "lods": true,
+    "clips": [
+      "Idle",
+      "Walk",
+      "Run",
+      "Wave",
+      "LadderUp",
+      "LadderDown",
+      "OpenDoor",
+      "CloseDoor",
+      "Hammer",
+      "Weld",
+      "FishCast",
+      "SitIdle",
+      "SitEat",
+      "SitDrink",
+      "SitType",
+      "Drink",
+      "Talk",
+      "Sleep",
+      "DropAnchor",
+      "RaiseAnchor"
+    ]
+  },
+  "faction": {
+    "id": "deepwater_crew",
+    "role": "bosun"
+  }
+}

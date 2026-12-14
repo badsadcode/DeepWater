@@ -1,0 +1,31 @@
+; Engine configuration file.
+; Hand-maintained: keep it short. Input actions are registered in src/Game/Controls.cs.
+
+config_version=5
+
+[application]
+
+config/name="Deep Water"
+config/description="Life aboard a container ship. A Bad Ideas Works production."
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.8", "C#", "Forward Plus")
+config/icon="res://icon.svg"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+
+[dotnet]
+
+project/assembly_name="DeepWater"
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+common/physics_ticks_per_second=60
+
+[rendering]
+
+anti_aliasing/quality/msaa_3d=2
+lights_and_shadows/directional_shadow/size=4096

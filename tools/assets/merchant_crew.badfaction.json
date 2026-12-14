@@ -1,0 +1,38 @@
+{
+  "format": "badcharacters-faction",
+  "version": 1,
+  "id": "deepwater_crew",
+  "faction": {
+    "label": "Deep Water crew",
+    "blurb": "Merchant navy: boiler suits, hard hats, hi-vis and one very tired cook.",
+    "base": "worker",
+    "women": 0.3,
+    "height": [1.62, 1.92],
+    "slots": {
+      "head": { "hardhat": 3, "beanie": 2, "none": 1 },
+      "top": { "longsleeve": 3, "hoodie": 1 },
+      "bottom": { "pants": 2, "cargo": 1 },
+      "feet": { "boots": 1 },
+      "hands": { "gloves": 2, "none": 1 },
+      "armor": { "hivis": 2, "none": 1 },
+      "belt": { "belt": 1 },
+      "beard": { "none": 3, "stubble": 2, "full": 1 },
+      "hair": { "none": 2, "short": 2, "messy": 1 }
+    },
+    "palette": ["#e0601b", "#1f3a5f", "#2b2f36", "#4a5a68"],
+    "accents": ["#f2c200", "#c8ff00", "#ffffff"],
+    "patterns": {},
+    "weaponStyles": [],
+    "roles": [
+      { "id": "ab", "label": "Able seaman", "weight": 4, "weapons": [] },
+      { "id": "bosun", "label": "Bosun", "weight": 1, "weapons": [],
+        "slots": { "head": { "hardhat": 1 }, "armor": { "hivis": 1 } } },
+      { "id": "engineer", "label": "Engineer", "weight": 2, "weapons": [],
+        "slots": { "head": { "none": 2, "beanie": 1 }, "armor": { "none": 1 }, "mask": { "none": 2, "goggles": 1 } } },
+      { "id": "officer", "label": "Deck officer", "weight": 1, "weapons": [],
+        "slots": { "head": { "peaked": 1, "none": 1 }, "top": { "longsleeve": 1, "jacket": 1 }, "armor": { "none": 1 }, "hands": { "none": 1 } } },
+      { "id": "cook", "label": "Cook", "weight": 1, "weapons": [],
+        "slots": { "head": { "bandana": 1, "none": 1 }, "top": { "tee": 1 }, "armor": { "none": 1 }, "hands": { "none": 1 } } }
+    ]
+  }
+}

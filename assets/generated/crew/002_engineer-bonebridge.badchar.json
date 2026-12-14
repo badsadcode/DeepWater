@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "name": "Engineer Bonebridge",
+  "seed": 112,
+  "style": "realistic",
+  "theme": "worker",
+  "body": {
+    "race": "human",
+    "shape": {},
+    "height": 1.626,
+    "gender": 0.051,
+    "muscle": 0.404,
+    "fat": 0.58,
+    "headScale": 0.984,
+    "roundness": 0.697,
+    "legLength": 0.35,
+    "skin": "#8d5a3b"
+  },
+  "face": {
+    "eyes": "round",
+    "iris": "#6b4a2a",
+    "mouth": "line",
+    "brows": "none",
+    "browColor": "#8a6a3a",
+    "blush": false,
+    "nose": true,
+    "ears": true
+  },
+  "outfit": {
+    "hair": {
+      "id": "messy",
+      "color": "#8a5a2b",
+      "color2": "#8a5a2b"
+    },
+    "beard": {
+      "id": "none",
+      "color": "#8a5a2b",
+      "color2": "#8a5a2b"
+    },
+    "head": {
+      "id": "beanie",
+      "color": "#e0601b",
+      "color2": "#f2c200"
+    },
+    "mask": {
+      "id": "goggles",
+      "color": "#1f3a5f",
+      "color2": "#c8ff00"
+    },
+    "top": {
+      "id": "longsleeve",
+      "color": "#4a5a68",
+      "color2": "#f2c200"
+    },
+    "bottom": {
+      "id": "cargo",
+      "color": "#4a5a68",
+      "color2": "#c8ff00"
+    },
+    "legs": {
+      "id": "none",
+      "color": "#4a5a68",
+      "color2": "#ffffff"
+    },
+    "feet": {
+      "id": "boots",
+      "color": "#e0601b",
+      "color2": "#c8ff00"
+    },
+    "hands": {
+      "id": "gloves",
+      "color": "#4a5a68",
+      "color2": "#f2c200"
+    },
+    "armor": {
+      "id": "none",
+      "color": "#1f3a5f",
+      "color2": "#f2c200"
+    },
+    "belt": {
+      "id": "belt",
+      "color": "#e0601b",
+      "color2": "#ffffff"
+    },
+    "back": {
+      "id": "none",
+      "color": "#4a5a68",
+      "color2": "#c8ff00"
+    },
+    "neck": {
+      "id": "none",
+      "color": "#1f3a5f",
+      "color2": "#c8ff00"
+    },
+    "prop": {
+      "id": "none",
+      "color": "#6e4a2a",
+      "color2": "#555a60"
+    }
+  },
+  "rig": {
+    "restPose": "T"
+  },
+  "mesh": {
+    "detail": "medium",
+    "shading": "smooth",
+    "morphs": false,
+    "upperLayers": false,
+    "splitGarments": false,
+    "lods": true,
+    "clips": [
+      "Idle",
+      "Walk",
+      "Run",
+      "Wave",
+      "LadderUp",
+      "LadderDown",
+      "OpenDoor",
+      "CloseDoor",
+      "Hammer",
+      "Weld",
+      "FishCast",
+      "SitIdle",
+      "SitEat",
+      "SitDrink",
+      "SitType",
+      "Drink",
+      "Talk",
+      "Sleep",
+      "DropAnchor",
+      "RaiseAnchor"
+    ]
+  },
+  "faction": {
+    "id": "deepwater_crew",
+    "role": "engineer"
+  }
+}

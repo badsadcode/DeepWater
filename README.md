@@ -1,0 +1,92 @@
+# DEEP WATER
+
+*Life aboard a container ship.* A first-person maritime sandbox by **Bad Ideas Works**.
+
+> At 03:47, the wipers are losing their fight with the Atlantic. You check the radar, set the bridge
+> lights low and head down for coffee.
+
+Design brief: [`docs/DESIGN.md`](docs/DESIGN.md) · How it's built: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) ·
+Where the crew and the cat come from: [`docs/ASSETS.md`](docs/ASSETS.md)
+
+| 15:30, from the starboard bridge wing | 03:47, same spot |
+|---|---|
+| ![Day](docs/screens/wing_day.webp) | ![Night](docs/screens/wing_night.webp) |
+| **The starboard walkway** | **Haddock, contributing nothing** |
+| ![Deck](docs/screens/deck_day.webp) | ![Haddock](docs/screens/haddock.webp) |
+
+*(Greybox. Rendered headless with Godot's software OpenGL fallback; the real renderer looks better.)*
+
+## What's here (first playable)
+
+You start on the bridge at 03:47 on 9 March, in the Western Approaches, on autopilot for New York,
+with 2,500-odd boxes on deck, a crew of five and **Haddock**, the ship's cat.
+
+- **A 300 m greybox container ship**: hull, accommodation block, an eight-deck external stair tower,
+  bridge with wings, ~1,000 visible deck containers built from the cargo plan, walkways and
+  cross-deck passages between the bays. It's a long walk to the bow.
+- **Honest ship handling** (3-DOF manoeuvring model): about 22 kn at Nav Full, minutes to gather way,
+  ~2.4 km and 9 minutes to crash-stop, a 4.6 L turning circle, propeller wash over the rudder (a kick
+  ahead steers a stopped ship), a bow thruster that stops working above ~5 kn, wind pushing on the
+  container stacks.
+- **Sea and motion**: Gerstner waves from a Pierson–Moskowitz wind sea. The same waves drive the
+  shader and the hull's heave, pitch and roll. Roll period comes from GM, which comes from your cargo.
+- **The cargo plan is the source of truth**: draft, trim, GM, roll period and windage all follow it.
+  It flags overstows before you commit a lift (bury a Rotterdam box under three New York boxes and
+  you'll meet them again in Rotterdam).
+- **Day, night, sun, moon and stars**, with time compression and "drop to ×1" events.
+- **The horn.** Hold **H**. Also press **J**. PITIPEWPEW WIW WIW.
+- **Save anywhere** (F5/F9), down to where you were standing on the deck.
+- **NPCs from the studio generators**: crew from **BadCharacters** (a `.badfaction.json` merchant-navy crew),
+  Haddock from **BadZoo** (cat, seed 7). Pet the cat. Talk to the crew.
+
+## Controls
+
+| | |
+|---|---|
+| Walk / sprint / jump | WASD · Shift · Space |
+| Use (helm, crew, cat) | E |
+| Horn | **H** (hold) · J (don't) |
+| At the helm | A/D wheel (autopilot on: ±1° per press) · W/S telegraph · Space midships · P autopilot · Z/X bow thruster |
+| Time compression | `[` / `]` |
+| Save / load | F5 / F9 |
+| Horizon comfort (0 / 50 / 100 % level horizon) | F6 |
+| Mouse / help | Esc · F1 |
+
+## Running it
+
+Requirements: **Godot 4.8 .NET** and the **.NET 10 SDK** (Godot 4.8's C# packages target net10.0).
+
+1. Open `project.godot` in Godot 4.8 (.NET). The first open imports the GLBs.
+2. Press **Build** (hammer), then **Play**.
+
+Headless checks, no editor needed:
+
+```bash
+dotnet test tests/DeepWater.Sim.Tests
+```
+
+```bash
+dotnet build DeepWater.csproj
+```
+
+Screenshots from the command line (handy for reviews, and for whichever AI inherits this mess):
+
+```bash
+godot --path . -- --shot=bridge.png --view=wing --time=03:47 --frames=90
+```
+
+Views: `bridge`, `wing`, `deck`, `bow`, `stern`, `aft`, `haddock`.
+
+## Layout
+
+```
+src/Sim/      pure C# simulation: ship dynamics, waves, hull motion, cargo, hydrostatics, geo, clock, saves (no Godot)
+src/Game/     Godot nodes: ship controller, world anchor, ship builder, ocean, sky, player, crew, Haddock, HUD, horn
+shaders/      ocean.gdshader, sky.gdshader
+tests/        xUnit tests for src/Sim (33 of them, run headless)
+tools/assets/ generate.sh + the crew faction file: regenerates NPC GLBs from BadCharacters / BadZoo
+assets/generated/  the generated GLBs (+ recipes), committed so the game opens without Node.js
+docs/         design brief, architecture, asset pipeline
+```
+
+*Studio motto #001: code shall remain understandable to whichever AI inherits this mess.*

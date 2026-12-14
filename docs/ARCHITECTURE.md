@@ -1,0 +1,117 @@
+# Architecture
+
+How Deep Water is put together, and why. Read this before changing anything that moves.
+
+## Two layers
+
+| Layer | Folder | Depends on | Tested by |
+|---|---|---|---|
+| **Simulation** | `src/Sim` | nothing but .NET | `tests/DeepWater.Sim.Tests` (xUnit, headless) |
+| **Game** | `src/Game` | Godot + Sim | running it (`DevShots` screenshots for unattended checks) |
+
+All the physics and bookkeeping (ship handling, waves, hull motion, cargo, hydrostatics, geography,
+time, saves) is plain C# with no Godot types. It's deterministic, runs in double precision and is
+unit-tested against real-world handling figures. The Godot layer turns that state into pictures,
+sound and input. If you are tempted to put maths in a Node, put it in `src/Sim` and test it.
+
+## The ship is the origin
+
+The single most important decision in the project:
+
+> **The ship never moves. The world moves around it.**
+
+`ShipBuilder` (hull, house, cargo, crew, player) sits at the scene origin with an identity transform,
+forever. `WorldAnchor` is the parent of everything that is *not* the ship (sea, sun, moon, later
+other vessels and ports) and each frame takes the **inverse** of the ship's pose (heading, pitch,
+roll, heave, sinkage, trim).
+
+Why:
+
+1. **Walking on a moving ship just works.** The player is an ordinary `CharacterBody3D` on a static
+   floor. No moving-platform jitter, no sliding off a rolling deck. The horizon heaves beyond the
+   railings and the deck stays steady underfoot, which is the feel the brief asks for.
+2. **Float precision.** Rotterdam to New York is 6,000 km. Godot uses 32-bit floats, which jitter
+   visibly kilometres from the origin. The sim runs in doubles. The scene only ever sees positions
+   *relative to the ship*, so it stays precise mid-Atlantic.
+3. **Comfort options are a camera setting.** `PlayerController.HorizonLock` (F6) counter-rotates
+   the camera by part of the ship's tilt: 0 = horizon moves (realistic), 1 = horizon level (deck tilts).
+
+Consequences to keep in mind:
+
+- The **sky shader** gets the world's tilt (`sea_from_render`), so the horizon and stars tilt
+  with the sea, not the camera.
+- The **ocean shader** gets each wave's phase at the ship's position, computed on the CPU in
+  double precision. The mesh stays centred under the ship.
+- Loose objects (later) should feel the ship's motion: apply the ship's acceleration and tilt as a
+  fake gravity direction in ship space, not real rigid-body motion.
+- **Other vessels and ports** go under `WorldAnchor`, placed with `WorldAnchor.SeaToLocal(east, up, north)`.
+- **Docking contact** (hull vs quay, fenders) is a sim problem: the ship's outline in sea-frame
+  doubles against the quay polygon, resolved in `ShipDynamics` as forces. Godot physics can't do it,
+  because the ship is static in the scene.
+- **The ocean is drawn through the hull.** Fine while the hull is solid, but engine rooms below the
+  waterline need a water-exclusion mask (stencil or depth pre-pass from a hull-interior volume).
+  Known, deferred.
+
+## Frame order
+
+`ShipController` (priority −100) → `WorldAnchor` (−50) → everything else (0).
+
+1. `VoyageClock.Advance(realDelta)` → simulated delta (×1…×300, or a "sleep until 07:00" skip).
+2. `ShipDynamics.Step` (surge, sway, yaw; sub-stepped ≤ 0.1 s, so high compression is safe).
+3. `HullMotion.Step` (heave, pitch, roll as damped oscillators chasing the wave surface under the hull).
+4. `ShipController.Pose` = attitude + heave − sinkage (+ static trim).
+5. `WorldAnchor.Transform = Pose⁻¹`; ocean and sky read the new state.
+
+Anything that needs the player's attention calls `Clock.DropToNormal(reason)`. Today: taking the
+helm, and arriving at a skip time. Planned: course alterations, CPA alarms, faults, port approaches.
+
+## Simulation notes
+
+**Ship handling** (`ShipDynamics`): surge, sway and yaw with added mass. Thrust ∝ n|n| (weaker
+astern); resistance balances max thrust at service speed. Rudder lift uses inflow = ship speed +
+propeller race, so kicks ahead steer. Speed bleeds off in turns. The bow thruster fades out by ~5 kn.
+Wind force uses apparent wind on frontal and lateral windage, and the windage comes from the cargo
+plan. Rudder (2.5°/s) and engine (0 → full in 90 s) move at finite rates; the autopilot is a PD
+controller that turns the same wheel. Tuned to these figures (see `ShipDynamicsTests`):
+
+| | Ours | Typical 300 m box ship |
+|---|---|---|
+| Nav Full | 22.0 kn | 21–23 kn |
+| Speed after 10 min from stop at Full | 15 kn | |
+| Crash stop from Full Ahead | 2.4 km, 9 min (8 L) | 8–13 L |
+| Tactical diameter, hard over | 4.6 L | 3–5 L |
+| Rate of turn, hard over at Full | 44°/min | |
+
+Not modelled yet: shallow-water squat, bank suction, ship-to-ship interaction, tugs, anchors,
+current. Each slots into `Forces()` as one more term.
+
+**Waves** (`WaveField`): up to 8 trains; `ForWind` makes a Pierson–Moskowitz sea (Hs = 0.21 U²/g)
+spread ±35° around the wind. Seeded: same seed, same sea, on every machine.
+
+**Hydrostatics** (`Hydrostatics`): displacement → mean draft, LCG vs LCB → trim, KG vs KM → GM,
+GM → roll period (T ≈ 0.76·B/√GM). Hand-calculator grade, not a loadicator, but a top-heavy
+load *feels* top-heavy: slow, lazy rolls. Fill every slot with 30 t boxes and GM goes negative.
+Don't.
+
+**Cargo** (`CargoPlan`): stacks per bay and row; tier < `HoldTiers` is below the hatch covers.
+Boxes only come off the top. `PreviewBuried` warns before a lift; `FindOverstows` and
+`DischargeList` show what you'll have to shift at each port. Every way of moving a box (crane,
+hired crew, save file) goes through this class.
+
+**Geography** (`Geo`): seven ports, four routes with rough sea-lane waypoints (Gdańsk–Rotterdam
+goes round Skagen: a 14,000 TEU ship can't use the Kiel Canal). The sim runs on a local tangent
+plane anchored at `ShipController.Origin`; re-anchor every few hundred miles (not yet needed: the
+first voyage starts at the Lizard).
+
+## Where things are going
+
+Mapped from the design brief, roughly in order:
+
+1. **Bridge instruments as real screens**: SubViewport displays for radar/ECDIS/conning (replacing the HUD), telegraph and wheel you can grab, overhead panel (lights, wipers, horn button).
+2. **Weather**: rain, spray over the bow, fog banks, wind sound by exposure (inside vs outside a steel door).
+3. **Traffic**: AIS ships under `WorldAnchor`, radar targets, CPA/TCPA alarms that drop time compression.
+4. **Interiors**: accommodation (cabin, galley, mess, lounge), engine room (with the water-exclusion mask), ladders using BadCharacters' `LadderUp/Down`.
+5. **Ports**: berth approach, tugs, mooring lines, then crane → tractor → reach stacker, all writing to `CargoPlan`.
+6. **Deck work and faults**: reefer alarm → find the bay → fix the plug → watch the temperature fall on the bridge.
+7. **Boats**: lifeboat and rescue boat as their own small `ShipDynamics` (same model, different numbers).
+8. **Co-op**: the sim is deterministic and server-friendly. The host runs `src/Sim`; clients render.

@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "name": "Deck officer Skinner",
+  "seed": 314,
+  "style": "realistic",
+  "theme": "worker",
+  "body": {
+    "race": "human",
+    "shape": {},
+    "height": 1.545,
+    "gender": 0.186,
+    "muscle": 0.43,
+    "fat": 0.126,
+    "headScale": 0.993,
+    "roundness": 0.602,
+    "legLength": 0.364,
+    "skin": "#d29b74"
+  },
+  "face": {
+    "eyes": "wide",
+    "iris": "#6b4a2a",
+    "mouth": "frown",
+    "brows": "none",
+    "browColor": "#6b4a2a",
+    "blush": false,
+    "nose": true,
+    "ears": true
+  },
+  "outfit": {
+    "hair": {
+      "id": "short",
+      "color": "#a33b1f",
+      "color2": "#a33b1f"
+    },
+    "beard": {
+      "id": "stubble",
+      "color": "#a33b1f",
+      "color2": "#a33b1f"
+    },
+    "head": {
+      "id": "none",
+      "color": "#4a5a68",
+      "color2": "#f2c200"
+    },
+    "mask": {
+      "id": "none",
+      "color": "#2b2f36",
+      "color2": "#ffffff"
+    },
+    "top": {
+      "id": "longsleeve",
+      "color": "#1f3a5f",
+      "color2": "#f2c200"
+    },
+    "bottom": {
+      "id": "cargo",
+      "color": "#4a5a68",
+      "color2": "#ffffff"
+    },
+    "legs": {
+      "id": "none",
+      "color": "#4a5a68",
+      "color2": "#c8ff00"
+    },
+    "feet": {
+      "id": "boots",
+      "color": "#e0601b",
+      "color2": "#f2c200"
+    },
+    "hands": {
+      "id": "none",
+      "color": "#4a5a68",
+      "color2": "#f2c200"
+    },
+    "armor": {
+      "id": "none",
+      "color": "#4a5a68",
+      "color2": "#ffffff"
+    },
+    "belt": {
+      "id": "belt",
+      "color": "#2b2f36",
+      "color2": "#c8ff00"
+    },
+    "back": {
+      "id": "none",
+      "color": "#2b2f36",
+      "color2": "#c8ff00"
+    },
+    "neck": {
+      "id": "none",
+      "color": "#e0601b",
+      "color2": "#ffffff"
+    },
+    "prop": {
+      "id": "none",
+      "color": "#5a3c22",
+      "color2": "#3a2a1a"
+    }
+  },
+  "rig": {
+    "restPose": "T"
+  },
+  "mesh": {
+    "detail": "medium",
+    "shading": "smooth",
+    "morphs": false,
+    "upperLayers": false,
+    "splitGarments": false,
+    "lods": true,
+    "clips": [
+      "Idle",
+      "Walk",
+      "Run",
+      "Wave",
+      "LadderUp",
+      "LadderDown",
+      "OpenDoor",
+      "CloseDoor",
+      "Hammer",
+      "Weld",
+      "FishCast",
+      "SitIdle",
+      "SitEat",
+      "SitDrink",
+      "SitType",
+      "Drink",
+      "Talk",
+      "Sleep",
+      "DropAnchor",
+      "RaiseAnchor"
+    ]
+  },
+  "faction": {
+    "id": "deepwater_crew",
+    "role": "officer"
+  }
+}
