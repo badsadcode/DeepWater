@@ -53,6 +53,7 @@ public partial class ShipController : Node
             WeatherNow = CurrentWeather();
             Sea.Reset(WeatherNow); // jump straight to the developed sea: it's a test switch, not weather
             Wetness = GlassWetness = WeatherNow.Rain > 0.1 ? 1 : 0;
+            SettlePuddles();
         }
     }
     private WeatherKind? _override;
@@ -62,6 +63,27 @@ public partial class ShipController : Node
 
     /// <summary>How wet the bridge windows are from rain, 0..1. Glass beads up in seconds, not minutes.</summary>
     public double GlassWetness { get; private set; }
+
+    /// <summary>Rainwater standing on deck: fills in rain, drains and dries, runs to the low side as she rolls.</summary>
+    public DeckPuddles Puddles { get; } = DeckPuddles.ForShip();
+
+    /// <summary>Sunshine on deck, 0..1: the sun's height and the cloud (it dries the puddles).</summary>
+    public double Sunshine
+    {
+        get
+        {
+            var sun = Celestial.SunDirection(Position.Lat, Clock.Now);
+            return Math.Clamp(sun.Up / 0.3, 0, 1) * (1 - WeatherNow.Cloud);
+        }
+    }
+
+    private void SettlePuddles() => Puddles.Settle(WeatherNow.Rain, WeatherNow.WindSpeed, Sunshine);
+
+    /// <summary>Debug/testing: fill every puddle to this fraction of full.</summary>
+    public void DebugPuddles(double fill)
+    {
+        for (int i = 0; i < Puddles.Sites.Length; i++) Puddles.Depth[i] = Puddles.Sites[i].MaxDepth * Math.Clamp(fill, 0, 1.2);
+    }
 
     /// <summary>The latest shipping forecast (text) and when it was broadcast.</summary>
     public string LastForecast { get; private set; } = "";
@@ -230,6 +252,7 @@ public partial class ShipController : Node
         Sea = new SeaState(seed, WeatherNow);
         Dynamics.Wind = new Wind(WeatherNow.WindFrom, WeatherNow.WindSpeed);
         Wetness = GlassWetness = WeatherNow.Rain > 0.1 ? 1 : 0;
+        SettlePuddles();
         _restricted = WeatherNow.RestrictedVisibility;
         _nextForecast = NextBroadcast(Clock.Now);
         LastForecast = Forecast.For(Weather, Position, Clock.Now);
@@ -329,6 +352,8 @@ public partial class ShipController : Node
 
         StepSpray(delta, sim);
         StepGreenWater(sim);
+        Puddles.Step(sim, WeatherNow.Rain, Dynamics.Wind.Speed, Sunshine, Motion.Roll, pitch);
+        Puddles.Flood(DeckWater);
     }
 
     /// <summary>

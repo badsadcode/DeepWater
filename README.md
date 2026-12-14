@@ -37,6 +37,8 @@ Where the crew and the cat come from: [`docs/ASSETS.md`](docs/ASSETS.md)
 | ![Green water over the bow](docs/screens/green_bow.webp) | ![Green water at the breakwater](docs/screens/green_breakwater.webp) |
 | **Push on through it and the lashings go: a stack from bay 01 over the side** | **…and half a minute later, adrift astern of the bridge** |
 | ![Containers going over the side](docs/screens/lost_fore.webp) | ![Lost containers adrift](docs/screens/lost_drift.webp) |
+| **Rain on deck: puddles along the walkway, drops splashing** | **…and on the bridge wing** |
+| ![Puddles on the walkway](docs/screens/rain_puddles.webp) | ![Puddles on the bridge wing](docs/screens/rain_wing.webp) |
 | **Parametric roll: 28° from the bridge, alarm up** | **The roll monitor: roll period twice the GM swing** |
 | ![Parametric roll from the bridge](docs/screens/roll_bridge.webp) | ![The LOAD / STAB screen in a parametric roll](docs/screens/roll_load.webp) |
 
@@ -97,6 +99,11 @@ with 2,500-odd boxes on deck, a crew of five and **Haddock**, the ship's cat.
   first. The cure is to change speed or heading, which detunes it. In the calibration tests, half an
   hour of storm head-on at 17 kn rolls off 24 boxes (the first after about five minutes). At 10 kn,
   the same storm rolls her 9° and costs nothing. Add the green water and an hour at 17 kn costs 59.
+- **Rain on deck**: raindrops splash where they land around you: on the walkway, hatch covers, box tops and
+  the bridge wing, but not under a roof. Puddles collect by the bulwarks, on the forecastle, on the
+  after deck and in the corners of the bridge wings. They fill in a downpour, take an hour or so to
+  drain and dry after it stops, ripple with every drop, slop to the low side as she rolls, and sheet
+  over the side in a heavy roll. Green water fills the foredeck ones with sea. Walk through one: splosh.
 - **Wipers**: straight-line wipers on every front window, run from the switch on the console (E:
   auto / off / intermittent / slow / fast). Auto follows the rain and spray. The blades clear a strip
   that beads up again as the rain refills it. You can hear the motors, the swish and the clunk.
@@ -154,16 +161,17 @@ Also `--examine=radar|ecdis|conning|ais|load` (lean in to a screen), `--retro=of
 `--greenwater=2 [--greenat=40]` (put a sea that many metres over the forecastle bulwark, N frames before the shot),
 `--spray=1 [--sprayat=12]` (throw bow spray that many frames before the shot),
 `--lashings=1 [--lashat=20]` (wear the tallest exposed stack's lashings that much; 1 sends it over the side),
-`--roll=28 [--rollat=60]` (heel her that many degrees, N frames before the shot). A later flag overrides an earlier one.
+`--roll=28 [--rollat=60]` (heel her that many degrees, N frames before the shot),
+`--puddles=0.8` (hold every deck puddle at that fill), `--at=x,y,z,yaw,pitch` (stand anywhere: ship-local metres, radians). A later flag overrides an earlier one.
 
 ## Layout
 
 ```
-src/Sim/      pure C# simulation: ship dynamics, waves and sea state, weather and forecasts, bow spray, green water and lashings, wipers, hull motion and parametric roll, cargo, hydrostatics, traffic, geo, clock, saves (no Godot)
-src/Game/     Godot nodes: ship controller, world anchor, ship builder, ocean, sky, rain, spray, deck water, wipers, weather audio, traffic, player, crew, Haddock, HUD, horn, retro view
+src/Sim/      pure C# simulation: ship dynamics, waves and sea state, weather and forecasts, bow spray, green water and lashings, wipers, hull motion and parametric roll, deck puddles, cargo, hydrostatics, traffic, geo, clock, saves (no Godot)
+src/Game/     Godot nodes: ship controller, world anchor, ship builder, ocean, sky, rain, rain splashes, puddles, spray, deck water, wipers, weather audio, traffic, player, crew, Haddock, HUD, horn, retro view
 src/Game/Instruments/  the bridge screens: radar, ECDIS, conning, AIS, load/stability, pixel font
-shaders/      ocean, sky (clouds, lightning), rain drops, window glass (rain, wipers), deck water, retro dither
-tests/        xUnit tests for src/Sim (83 of them, run headless)
+shaders/      ocean, sky (clouds, lightning), rain drops, window glass (rain, wipers), deck water, rain splashes, puddles, retro dither
+tests/        xUnit tests for src/Sim (101 of them, run headless)
 tools/assets/ generate.sh + the crew faction file: regenerates NPC GLBs from BadCharacters / BadZoo
 assets/generated/  the generated GLBs (+ recipes), committed so the game opens without Node.js
 docs/         design brief, architecture, asset pipeline

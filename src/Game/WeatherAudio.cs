@@ -53,6 +53,7 @@ public partial class WeatherAudio : AudioStreamPlayer
 
     // Containers going over: a steel crash, a scrape, and (later) the splash.
     private float _crashAge = 99, _crashAmp, _crashBrown;
+    private float _sploshAge = 99, _sploshAmp, _sploshBand, _sploshLow, _sploshPhase;
     private readonly float[] _crashPhase = new float[4];
     private static readonly float[] CrashPartials = { 87, 141, 233, 389 }; // an empty steel box rings inharmonically
 
@@ -100,6 +101,13 @@ public partial class WeatherAudio : AudioStreamPlayer
     {
         _crashAge = 0;
         _crashAmp = Mathf.Clamp(60 / (20 + distance), 0.15f, 1.2f);
+    }
+
+    /// <summary>A boot coming down in a puddle (0..1: a dainty step to a stamp).</summary>
+    public void Splosh(float strength)
+    {
+        _sploshAge = 0;
+        _sploshAmp = Mathf.Clamp(strength, 0.1f, 1) * (0.8f + 0.4f * GD.Randf());
     }
 
     public override void _Ready()
@@ -171,7 +179,7 @@ public partial class WeatherAudio : AudioStreamPlayer
             float aRain = 1 - Mathf.Exp(-Mathf.Tau * 2500 / MixRate);
             float aIndoor = 1 - Mathf.Exp(-Mathf.Tau * 280 / MixRate);
 
-            float thunder = ThunderSample(dt) + CrashSample(dt);
+            float thunder = ThunderSample(dt) + CrashSample(dt) + SploshSample(dt);
             float ship = SlamSample(dt) + WiperSample(dt) + GroanSample(dt);
             if (_rushAge < 6) _rushAge += dt;
             var frame = _frame;
@@ -280,6 +288,25 @@ public partial class WeatherAudio : AudioStreamPlayer
         float env = Mathf.Clamp(t / 0.6f, 0, 1) * Mathf.Exp(-Mathf.Max(0, t - 0.6f) / 0.8f);
         float creak = Noise01() < 0.02f * env ? Noise() * 0.5f : 0;
         return (Mathf.Sin(_groanPhase) * 0.35f + _groanBand * 0.08f + creak) * env * _groanAmp;
+    }
+
+    /// <summary>
+    /// A splosh: a slap of band-passed noise (the boot hitting the water) and a quick falling "plip"
+    /// (the cavity it leaves closing), gone in a fifth of a second.
+    /// </summary>
+    private float SploshSample(float dt)
+    {
+        if (_sploshAge > 0.4f) return 0;
+        _sploshAge += dt;
+        float t = _sploshAge;
+        const float f = 0.5f; // a wide band around 1.6 kHz
+        float high = Noise() - _sploshLow - 0.6f * _sploshBand;
+        _sploshBand += f * high;
+        _sploshLow += f * _sploshBand;
+        float slap = _sploshBand * (1 - Mathf.Exp(-t / 0.003f)) * Mathf.Exp(-t / 0.05f);
+        _sploshPhase += Mathf.Tau * (900 - 1500 * t) * dt;
+        float plip = Mathf.Sin(_sploshPhase) * Mathf.Clamp((t - 0.03f) / 0.01f, 0, 1) * Mathf.Exp(-Mathf.Max(0, t - 0.03f) / 0.04f);
+        return (slap * 0.5f + plip * 0.12f) * _sploshAmp;
     }
 
     /// <summary>A slam: a low, fast-decaying boom with some rumble, the hull ringing for a moment.</summary>

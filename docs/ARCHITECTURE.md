@@ -135,6 +135,17 @@ building, and its period is 1.6–2.5 times the period of the relief (what draft
 aft would see). Pitch would be the textbook signal, but in a mixed sea it follows the longest waves,
 not the ship-length ones that do the pumping. It also warns of heavy rolling past 22° from any cause.
 
+**Deck puddles** (`DeckPuddles`, `DeckPuddleTests`): about fifty fixed, seeded puddle sites: the camber
+hollows by the bulwark along both walkways, the forecastle, the after mooring deck, and the outboard
+corners of the bridge wings. Each has a depth of up to 6–16 mm. Rain adds 25 mm/h × rain × catchment
+(how much deck drains into it). The scuppers take depth/(600–1500 s), and wind and sun evaporate
+0.4 + 0.06·wind + 1.5·sun mm/h. Past full, it overflows. The water runs to the low side as a damped
+spring (2.5 s, ζ 0.55) towards an offset set by the tilt. Past a slope of 0.05 it sheets off over
+the side at 50% per second per 0.1 of extra slope, so a heavy roll sweeps the deck. Green water fills
+any foredeck site whose grid cell is wet. `Settle` jumps to the steady level for the weather (new
+voyage, load, F8). The tests: a downpour fills them in 20 minutes; an hour of breeze and sun after it
+dries them; drizzle leaves them a fifth full; ±15° of roll empties them.
+
 **Cargo** (`CargoPlan`): stacks per bay and row; tier < `HoldTiers` is below the hatch covers.
 Boxes only come off the top. `PreviewBuried` warns before a lift; `FindOverstows` and
 `DischargeList` show what you'll have to shift at each port. Every way of moving a box (crane,
@@ -191,6 +202,19 @@ maps, are point-sampled, and are mapped triplanar in object space, so the greybo
   velocity is wind plus fall minus the ship's own speed, turned into the ship's frame, so steaming into
   it gives horizontal rain. Streaks are drawn camera-facing along their velocity, and the shader discards
   any part inside `ShipLayout.Shelters`. That works on every renderer, unlike GPU particle collision.
+- **Rain on deck** (`RainSplashView`, `rain_splash.gdshader`; `PuddleView`, `deck_puddle.gdshader`).
+  *Splashes*: each physics tick, a few dozen drops are traced along the rain's slant through a 10 m
+  disc around the camera, from 25 m above. Where one hits something flat (deck, hatch, box top, wing),
+  a crown splash is drawn there. A roof catches the drop, so sheltered decks stay dry without a special
+  case. The splashes are a 2048-slot MultiMesh pool, and the shader does all the animation from the
+  birth time in `INSTANCE_CUSTOM`. Compatibility packs custom data as half floats, so the clock wraps
+  every 16 s and spent slots are zeroed rather than left to wrap round. The ray query object is reused
+  and each result is disposed: left to the finalizer, thousands a minute crash Godot's shutdown.
+  *Puddles*: one MultiMesh quad per `DeckPuddles` site, 2.5 cm over the plating (not decals, which
+  Compatibility doesn't draw). The shader grows a ragged blob with the fill, slides and squashes it
+  towards the low side, darkens the floor colour (an instance colour: red plating or the white wing),
+  and adds rain rings and wind ruffle as a normal map. `PuddleView.Shape` mirrors the outline, so boots
+  splash and splosh (`WeatherAudio.Splosh`) only where a puddle looks to be.
 - **Windows** (`window_glass.gdshader`): beads that form and fade, and runners sliding down.
   `ShipController.GlassWetness` beads up within seconds of rain; spume and spray add `WindowSalt`.
   Each drop is drawn as a tiny lens: a dark rim and a glint. Without that, drops against a bright sky
@@ -291,7 +315,7 @@ Input: the 3D world sits inside a SubViewport, so `Main._UnhandledInput` hands e
 Mapped from the design brief, roughly in order:
 
 1. **Bridge, part two**: ~~instrument screens~~ (done), then a telegraph and wheel you can grab, an overhead panel (lights, horn button, the wiper switch moved up there), and coastlines on the ECDIS.
-2. **Weather, part two**: ~~rain, fog, wind sound, thunder, spray over the bow, wipers, green water~~ (done); ~~lashing damage and lost boxes in green water~~ (done); ~~parametric roll~~ (done); next, rain on the deck (splashes, puddles), fog signals from other ships, ice and sea smoke for the northern routes.
+2. **Weather, part two**: ~~rain, fog, wind sound, thunder, spray over the bow, wipers, green water~~ (done); ~~lashing damage and lost boxes in green water~~ (done); ~~parametric roll~~ (done); ~~rain on the deck (splashes, puddles)~~ (done); next, fog signals from other ships, ice and sea smoke for the northern routes.
 3. **Traffic, part two**: ~~AIS ships, radar targets, CPA alarms~~ (done); next, COLREGS behaviour (they give way too), VHF calls, fishing fleets.
 4. **Interiors**: accommodation (cabin, galley, mess, lounge), engine room (with the water-exclusion mask), ladders using BadCharacters' `LadderUp/Down`.
 5. **Ports**: berth approach, tugs, mooring lines, then crane → tractor → reach stacker, all writing to `CargoPlan`.

@@ -64,6 +64,21 @@ public partial class RainView : Node3D
         AddChild(_particles);
     }
 
+    /// <summary>
+    /// A raindrop's velocity relative to the ship, in ship-local coordinates: wind (with gusts) + fall
+    /// - our own speed, in the sea frame, then undo the ship's attitude (the scene root is the ship).
+    /// </summary>
+    public static Vector3 DropVelocity(ShipController ship)
+    {
+        var s = ship.State;
+        var wind = ship.Dynamics.Wind;
+        var (we, wn) = SeaFrame.HeadingVector(wind.From + Math.PI);
+        var (se, sn) = SeaFrame.HeadingVector(s.CourseOverGround);
+        double ve = we * wind.Speed * 0.85 - se * s.SpeedOverGround;
+        double vn = wn * wind.Speed * 0.85 - sn * s.SpeedOverGround;
+        return ship.Pose.Basis.Inverse() * GodotSea.ToGodot(ve, -FallSpeed, vn);
+    }
+
     public override void _Process(double delta)
     {
         var w = _ship.WeatherNow;
@@ -72,16 +87,7 @@ public partial class RainView : Node3D
         _particles.AmountRatio = Mathf.Clamp(Mathf.Pow(rain, 0.8f), 0, 1);
         if (!_particles.Emitting && _particles.AmountRatio <= 0) return;
 
-        // Drop velocity relative to the ship, in the sea frame: wind (with gusts) + fall - our own speed.
-        var s = _ship.State;
-        var wind = _ship.Dynamics.Wind;
-        var (we, wn) = SeaFrame.HeadingVector(wind.From + Math.PI);
-        var (se, sn) = SeaFrame.HeadingVector(s.CourseOverGround);
-        double ve = we * wind.Speed * 0.85 - se * s.SpeedOverGround;
-        double vn = wn * wind.Speed * 0.85 - sn * s.SpeedOverGround;
-        var seaVelocity = GodotSea.ToGodot(ve, -FallSpeed, vn);
-        // Into the ship's frame (the scene root is the ship): undo the ship's attitude.
-        var v = _ship.Pose.Basis.Inverse() * seaVelocity;
+        var v = DropVelocity(_ship);
 
         _process.Direction = v.Normalized();
         _process.InitialVelocityMin = v.Length() * 0.9f;

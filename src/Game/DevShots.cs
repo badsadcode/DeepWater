@@ -19,6 +19,8 @@ namespace DeepWater.Game;
 ///   --greenwater=2 [--greenat=40]            dump a sea that many metres over the forecastle bulwark, N frames before the shot
 ///   --roll=25 [--rollat=60]                   heel her that many degrees N frames before the shot, and let her roll
 ///   --lashings=1 [--lashat=20]               wear the lashings of the tallest exposed stack that much (1 = it goes), N frames before the shot
+///   --at=x,y,z,yaw,pitch                     stand there instead (ship-local metres, radians)
+///   --puddles=0.8                            hold every deck puddle at that fill (0..1) for the shot
 /// </summary>
 public partial class DevShots : Node
 {
@@ -34,6 +36,7 @@ public partial class DevShots : Node
     private double _green;
     private int _greenAt = 40;
     private double _lash;
+    private double _puddles = -1;
     private double _roll;
     private int _rollAt = 60;
     private int _lashAt = 20;
@@ -78,6 +81,11 @@ public partial class DevShots : Node
             "helm" => (ShipLayout.HelmPosition + new Vector3(0, 0, 0.75f), 0f, -0.32f),
             _ => (new Vector3(1.5f, bridge, 113.5f), 0f, -0.05f),
         };
+        if (args.TryGetValue("--at", out var at))
+        {
+            var n = at.Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            (pos, yaw, pitch) = (new Vector3(n[0], n[1], n[2]), n[3], n[4]);
+        }
         _player.LoadFrom(new DeepWater.Sim.PlayerSave(pos.X, pos.Y + 0.05, pos.Z, yaw, pitch, false));
         Input.MouseMode = Input.MouseModeEnum.Visible;
 
@@ -107,6 +115,7 @@ public partial class DevShots : Node
         if (args.TryGetValue("--rollat", out var ra)) _rollAt = int.Parse(ra);
         if (args.TryGetValue("--lashings", out var ls)) _lash = double.Parse(ls, System.Globalization.CultureInfo.InvariantCulture);
         if (args.TryGetValue("--lashat", out var la)) _lashAt = int.Parse(la);
+        if (args.TryGetValue("--puddles", out var pd)) _puddles = double.Parse(pd, System.Globalization.CultureInfo.InvariantCulture);
     }
 
     public override void _Process(double delta)
@@ -120,6 +129,8 @@ public partial class DevShots : Node
         if (_roll != 0 && _frames == 1) GD.Print($"DevShots: roll {DeepWater.Sim.SeaFrame.Deg(_ship.Motion.Roll):0.0}°");
         if (_lash > 0 && _frames == _lashAt) { _ship.DebugLashings(_lash); GD.Print($"DevShots: lashings worn {_lash}"); }
         if (_lash > 0 && _frames == 1) GD.Print($"DevShots: {_ship.ContainersLostCount} boxes lost, {_ship.Cargo.Count} aboard");
+        if (_puddles >= 0) _ship.DebugPuddles(_puddles); // held every frame: the shot is of this level
+        if (_puddles >= 0 && _frames == 1) GD.Print($"DevShots: puddles {_ship.Puddles.Litres:0} litres, rain {_ship.WeatherNow.Rain:0.00}");
         if (--_frames > 0) return;
         var image = GetViewport().GetTexture().GetImage();
         image.SavePng(_path!);

@@ -23,6 +23,7 @@ namespace DeepWater.Game;
 ///   │           └─ Ship (ShipBuilder)     static, at the origin: hull, house, bridge, cargo
 ///   │               ├─ HelmStation, Horn, Instruments (5 screens)
 ///   │               ├─ Wipers (blades + console switch), BowSpray, DeckWater (green water)
+///   │               ├─ RainSplashes (drops landing around you), Puddles (rain standing on deck)
 ///   │               ├─ crew…, Haddock
 ///   │               └─ Player
 ///   ├─ WeatherAudio               wind, rain, thunder (muffled indoors)
@@ -115,6 +116,12 @@ public partial class Main : Node
         var weatherAudio = new WeatherAudio();
         weatherAudio.Bind(ship, player, sky);
         AddChild(weatherAudio);
+        var splashes = new RainSplashView();
+        splashes.Bind(ship, sky, player);
+        model.AddChild(splashes);
+        var puddles = new PuddleView();
+        puddles.Bind(ship, player, splashes, weatherAudio);
+        model.AddChild(puddles);
 
         var haddock = new Haddock();
         haddock.Bind(player);
