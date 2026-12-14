@@ -57,6 +57,8 @@ Consequences to keep in mind:
 `ShipController` (priority −100) → `WorldAnchor` (−50) → everything else (0).
 
 1. `VoyageClock.Advance(realDelta)` → simulated delta (×1…×300, or a "sleep until 07:00" skip).
+   Then `StepWeather`: the weather at the new time, the sea catching up with it, gusts into the wind,
+   deck wetness, the restricted-visibility alarm, and the shipping forecast when it's due.
 2. `ShipDynamics.Step` (surge, sway, yaw; sub-stepped ≤ 0.1 s, so high compression is safe).
 3. `HullMotion.Step` (heave, pitch, roll as damped oscillators chasing the wave surface under the hull).
 4. `ShipController.Pose` = attitude + heave − sinkage (+ static trim).
@@ -65,7 +67,8 @@ Consequences to keep in mind:
 6. `TrafficSim.Step` moves the other ships; `WatchTraffic` raises CPA alarms.
 
 Anything that needs the player's attention calls `Clock.DropToNormal(reason)`. Today: taking the
-helm, arriving at a skip time, and a new ship coming inside 1 nm CPA within 12 minutes.
+helm, arriving at a skip time, a new ship coming inside 1 nm CPA within 12 minutes, and visibility
+dropping below 2 nm.
 Planned: course alterations, faults, port approaches.
 
 ## Simulation notes
@@ -88,8 +91,26 @@ controller that turns the same wheel. Tuned to these figures (see `ShipDynamicsT
 Not modelled yet: shallow-water squat, bank suction, ship-to-ship interaction, tugs, anchors,
 current. Each slots into `Forces()` as one more term.
 
-**Waves** (`WaveField`): up to 8 trains; `ForWind` makes a Pierson–Moskowitz sea (Hs = 0.21 U²/g)
-spread ±35° around the wind. Seeded: same seed, same sea, on every machine.
+**Waves** (`WaveField`, `WaveSpectrum`, `SeaState`): up to 12 Gerstner trains. A `WaveSpectrum` has six
+trains with fixed lengths (15 to 480 m), directions and phases. Only their heights follow the wind, spread
+by the Pierson–Moskowitz spectrum (Hs = 0.21 U²/g), so a rising wind grows the sea without the surface ever
+jumping. `SeaState` lags the wind (it builds over hours), and when the wind swings more than 40° it grows a
+new wind sea in the new direction while the old one fades out over 30 minutes (that's where 12 comes from).
+Seeded: same seed, same sea, on every machine.
+
+**Weather** (`WeatherTimeline`): a chain of spells (fair, cloudy, rain, showers, gale, thunder, fog), each
+6–30 hours long and blending into the next over up to 3 hours. They follow a hand-tuned North Atlantic
+pattern: cloud then rain, a gale after a front, showers in the cold air behind it, fog only in light
+winds, and the wind veering as fronts pass. Showers and thunder come in cells of about an hour, and frontal
+rain in bands. Heavy rain cuts visibility to about 1.5 km. The timeline is a pure function of
+(seed, time), so a save stores only the seed. Gusts are a few overlapping sines on top of the mean wind.
+`ShipController.OpeningSeed` picks the first seed where 03:47 on the first morning is rainy with a fresh
+breeze, because that's how the design brief opens. F8 holds one kind of weather for testing.
+
+**Forecast** (`Forecast`): Beaufort, Douglas sea state and visibility words, the BBC sea areas around the
+British Isles, and a 24-hour forecast in shipping-forecast style ("Plymouth: West 4 to 6, veering
+northwest later. Rain, then fair. Moderate, occasionally poor. Rough."). Broadcast at 00:48, 05:20, 12:01
+and 17:54 ship's time, as a notification and scrolling across the bottom of the AIS screen.
 
 **Hydrostatics** (`Hydrostatics`): displacement → mean draft, LCG vs LCB → trim, KG vs KM → GM,
 GM → roll period (T ≈ 0.76·B/√GM). Hand-calculator grade, not a loadicator, but a top-heavy
@@ -140,6 +161,28 @@ hull plate, welded deck plating, grime. They are built in code from tileable val
 maps, are point-sampled, and are mapped triplanar in object space, so the greybox meshes need no UVs.
 `ShipBuilder.Surfaces` says which material gets which texture. The NPC models' textures are point-sampled too.
 
+## Weather on screen
+
+- **Sky** (`SkyAndSun`, `sky.gdshader`): a cloud deck ~1.5 km up (lower in rain), as fbm noise on a plane
+  that drifts downwind in sim time. Cloud dims the sun and takes its shadows away.
+- **Fog**: Godot's exponential fog with density 3 / visibility (5% contrast at the visibility range).
+  When visibility drops below about 9 km the sky's horizon fades into the fog too.
+- **Lightning**: random strikes while there's thunder, mostly far off (a flicker inside the clouds on the
+  horizon), sometimes close (a directional light flash over the whole ship). Runs on real time.
+- **Rain** (`RainView`, `rain_drop.gdshader`): GPU particles in a box that follows the camera. Drop
+  velocity is wind plus fall minus the ship's own speed, turned into the ship's frame, so steaming into
+  it gives horizontal rain. Streaks are drawn camera-facing along their velocity, and the shader discards
+  any part inside `ShipLayout.Shelters`. That works on every renderer, unlike GPU particle collision.
+- **Windows** (`window_glass.gdshader`): beads that form and fade, and runners sliding down, from
+  rain and deck wetness. No wipers yet: they're on the overhead-panel list.
+- **Wet ship**: `ShipController.Wetness` rises in rain and falls over about half an hour after it stops.
+  `ShipBuilder.SetWeather` darkens exterior steel a little and makes it much glossier.
+- **Sea**: whitecaps on the crests from force 4 up, plus rain-roughened reflections.
+- **Sound** (`WeatherAudio`): synthesised wind (it follows the apparent wind where you stand, louder
+  higher up, with a whistle above ~28 kn), rain hiss and drop clicks, and thunder (a crack, then a rolling
+  rumble, distance / 343 s after the flash). Indoors it all goes through a heavy low-pass filter.
+- **Instruments**: rain clutter on the radar, visibility, wind force and the scrolling forecast on the AIS screen.
+
 Input: the 3D world sits inside a SubViewport, so `Main._UnhandledInput` hands events straight to
 `PlayerController.HandleInput` instead of relying on viewport propagation.
 
@@ -148,7 +191,7 @@ Input: the 3D world sits inside a SubViewport, so `Main._UnhandledInput` hands e
 Mapped from the design brief, roughly in order:
 
 1. **Bridge, part two**: ~~instrument screens~~ (done), then a telegraph and wheel you can grab, an overhead panel (lights, wipers, horn button), and coastlines on the ECDIS.
-2. **Weather**: rain, spray over the bow, fog banks, wind sound by exposure (inside vs outside a steel door).
+2. **Weather, part two**: ~~rain, fog, wind sound, thunder~~ (done); next, spray over the bow, wipers, rain on the deck (splashes, puddles), fog signals from other ships, ice and sea smoke for the northern routes.
 3. **Traffic, part two**: ~~AIS ships, radar targets, CPA alarms~~ (done); next, COLREGS behaviour (they give way too), VHF calls, fishing fleets.
 4. **Interiors**: accommodation (cabin, galley, mess, lounge), engine room (with the water-exclusion mask), ladders using BadCharacters' `LadderUp/Down`.
 5. **Ports**: berth approach, tugs, mooring lines, then crane → tractor → reach stacker, all writing to `CargoPlan`.

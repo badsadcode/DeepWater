@@ -13,6 +13,7 @@ namespace DeepWater.Game;
 ///   --examine=radar|ecdis|conning|ais|load   lean in to read that bridge screen
 ///   --retro=off|crisp|ps1|chunky             picture mode (default: the game's default)
 ///   --size=1280x720                          window size
+///   --weather=fair|cloudy|rain|showers|gale|thunder|fog   hold that weather (default: the timeline)
 /// </summary>
 public partial class DevShots : Node
 {
@@ -43,6 +44,7 @@ public partial class DevShots : Node
             var hm = t.Split(':');
             var now = _ship.Clock.Now;
             _ship.Clock.Restore(now.Date.AddHours(int.Parse(hm[0])).AddMinutes(int.Parse(hm[1])), 1);
+            _ship.StartWeather(_ship.SeaSeed); // weather, sea and wet decks for the new time, not the old one
         }
         if (args.TryGetValue("--lock", out var l)) _player.HorizonLock = float.Parse(l, System.Globalization.CultureInfo.InvariantCulture);
         string view = args.GetValueOrDefault("--view", "bridge");
@@ -75,6 +77,8 @@ public partial class DevShots : Node
                 _ => RetroView.Mode.Ps1,
             };
         args.TryGetValue("--examine", out _examine);
+        if (args.TryGetValue("--weather", out var wx) && Enum.TryParse<DeepWater.Sim.WeatherKind>(wx, true, out var kind))
+            _ship.WeatherOverride = kind;
     }
 
     public override void _Process(double delta)

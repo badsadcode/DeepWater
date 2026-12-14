@@ -42,18 +42,28 @@ public partial class AisDisplay : InstrumentDisplay
             y += 14;
         }
 
-        // Alarm banner.
+        // Alarm banner, or the latest shipping forecast scrolling past.
         if (Ship.Alarms.Count > 0)
         {
             DrawRect(new Rect2(0, 178, Width, 16), Blink ? P.Warn : Fade(P.Warn, 0.4f));
             Text(0, 190, $"CPA/TCPA ALARM  {Ship.Alarms.Count} TARGET{(Ship.Alarms.Count > 1 ? "S" : "")}", 10, P.Bg, HorizontalAlignment.Center, Width);
         }
+        else if (Ship.LastForecast.Length > 0)
+        {
+            string text = $"FCST {Ship.LastForecastTime:HH:mm}  {Ship.LastForecast}   ";
+            float w = PixelFont.Measure(text, 1) + 6;
+            float x = Width - (float)(RealTime * 28 % (w + Width));
+            DrawLine(new Vector2(0, 177), new Vector2(Width, 177), P.Dim);
+            Text(x, 190, text, 9, P.Accent);
+        }
 
         // Clock and weather.
         DrawRect(new Rect2(0, 198, Width, Height - 198), P.Panel);
-        var wind = Ship.Dynamics.Wind;
+        var wx = Ship.WeatherNow;
         Text(4, 212, Ship.Clock.Now.ToString("ddd dd MMM yyyy  HH:mm:ss") + " UTC", 10, P.Fg);
-        string rate = Ship.Clock.Rate > 1 ? $"  x{Ship.Clock.Rate:0}" : "";
-        Text(4, 228, $"WIND {Deg3(wind.From)}° {wind.Speed * SeaFrame.KnotsPerMetrePerSecond:0}KN  HS {Ship.Waves.SignificantHeight:0.0}M{rate}", 9, rate.Length > 0 ? P.Accent : P.Dim);
+        string rate = Ship.Clock.Rate > 1 ? $" x{Ship.Clock.Rate:0}" : "";
+        string vis = wx.Visibility < 10 * SeaFrame.MetresPerNauticalMile ? $"{wx.Visibility / SeaFrame.MetresPerNauticalMile:0.0}" : "10+";
+        Text(4, 228, $"{Forecast.CompassShort(wx.WindFrom)} {wx.Beaufort}  {wx.WindSpeed * SeaFrame.KnotsPerMetrePerSecond:0}KN  VIS {vis}NM  HS {Ship.Waves.SignificantHeight:0.0}M{rate}",
+            9, wx.RestrictedVisibility ? P.Warn : rate.Length > 0 ? P.Accent : P.Dim);
     }
 }

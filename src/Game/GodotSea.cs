@@ -45,6 +45,18 @@ public static class ShipLayout
     public const float WingBack = 113;
     public static Vector3 HelmPosition => new(0, BridgeDeck, 110.6f);
 
+    /// <summary>
+    /// Enclosed spaces, as ship-local boxes: the bridge room and the accommodation block.
+    /// Rain isn't drawn inside them and the wind goes quiet when you step in.
+    /// </summary>
+    public static readonly Aabb[] Shelters =
+    {
+        new(new Vector3(-HouseHalfWidth, BridgeDeck - 0.2f, HouseFront), new Vector3(HouseHalfWidth * 2, BridgeRoomHeight + 0.7f, BridgeRoomBack - HouseFront)),
+        new(new Vector3(-HouseHalfWidth, MainDeck, HouseFront), new Vector3(HouseHalfWidth * 2, BridgeDeck - MainDeck, HouseBack - HouseFront)),
+    };
+
+    public static bool IsIndoors(Vector3 shipLocal) => Shelters.Any(b => b.HasPoint(shipLocal));
+
     // External stair tower behind the house: two lanes, flights run across the ship.
     public const float StairLaneA = 130, StairLaneB = 132.3f, StairBack = 134.6f;
     public const float StairLeftX = 2, StairRightX = 14, LandingWidth = 2;

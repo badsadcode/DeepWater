@@ -1,0 +1,176 @@
+using DeepWater.Sim;
+using Godot;
+
+namespace DeepWater.Game;
+
+/// <summary>
+/// Wind, rain and thunder, synthesised (like the horn: no samples to lose).
+///
+/// Wind: low-passed noise whose brightness and level follow the apparent wind where you stand,
+/// plus a resonant whistle in strong winds (the container rows sing). Rain: hiss and individual drop
+/// clicks. Thunder: a crack for close strikes, then a long rolling rumble, arriving distance / 343 s
+/// after the flash. Step indoors (bridge, accommodation) and it all goes muffled and distant.
+/// </summary>
+public partial class WeatherAudio : AudioStreamPlayer
+{
+    private const float MixRate = 22050;
+    private const double SpeedOfSound = 343;
+
+    private ShipController _ship = null!;
+    private PlayerController _player = null!;
+    private AudioStreamGeneratorPlayback _playback = null!;
+
+    // Targets set each frame; the sample loop eases towards them so nothing clicks.
+    private float _windAmp, _windCut, _whistleAmp, _whistleFreq, _rainAmp, _indoor;
+    private float _sWindAmp, _sWindCut, _sWhistleAmp, _sWhistleFreq, _sRainAmp, _sIndoor;
+
+    // Filter state, per channel where the stereo image matters.
+    private readonly float[] _lp1 = new float[2], _lp2 = new float[2], _rainLp = new float[2], _svfLow = new float[2], _svfBand = new float[2];
+    private readonly float[] _indoorLp1 = new float[2], _indoorLp2 = new float[2];
+    private readonly float[] _click = new float[2];
+    private readonly float[] _frame = new float[2]; // reused: the loop runs 22,050 times a second
+    private uint _noise = 0x9E3779B9;
+
+    private sealed class Rumble
+    {
+        public double Delay, Age, Length;
+        public float Loudness, Crack, Brown, Slow, SlowTarget;
+        public double SlowTimer;
+    }
+    private readonly List<Rumble> _rumbles = new();
+
+    public void Bind(ShipController ship, PlayerController player, SkyAndSun sky)
+    {
+        _ship = ship;
+        _player = player;
+        sky.Strike += distance => _rumbles.Add(new Rumble
+        {
+            Delay = distance / SpeedOfSound,
+            Length = 3 + distance / 3000 + GD.Randf() * 3,
+            Loudness = (float)Math.Clamp(2500 / distance, 0.12, 1.0),
+            Crack = distance < 2500 ? 1 : 0,
+        });
+    }
+
+    public override void _Ready()
+    {
+        Name = "WeatherAudio";
+        Stream = new AudioStreamGenerator { MixRate = MixRate, BufferLength = 0.15f };
+        VolumeDb = -3;
+        Play();
+        _playback = (AudioStreamGeneratorPlayback)GetStreamPlayback();
+    }
+
+    public override void _Process(double delta)
+    {
+        var w = _ship.WeatherNow;
+        var s = _ship.State;
+
+        // Apparent wind where you stand: true wind (with gusts) minus our own way through the water.
+        var wind = _ship.Dynamics.Wind;
+        var (we, wn) = SeaFrame.HeadingVector(wind.From + Math.PI);
+        var (se, sn) = SeaFrame.HeadingVector(s.CourseOverGround);
+        double ae = we * wind.Speed - se * s.SpeedOverGround, an = wn * wind.Speed - sn * s.SpeedOverGround;
+        float apparent = (float)Math.Sqrt(ae * ae + an * an);
+        // Higher up, more exposed: the bridge wing is windier than the walkway between the stacks.
+        float height = Mathf.Clamp((_player.GlobalPosition.Y - ShipLayout.MainDeck) / 25f, 0, 1);
+        apparent *= 0.75f + 0.35f * height;
+
+        _windAmp = Mathf.Pow(Mathf.Clamp((apparent - 2) / 26, 0, 1), 1.2f) * 0.9f;
+        _windCut = 120 + apparent * 28;
+        _whistleAmp = Mathf.Clamp((apparent - 14) / 14, 0, 1) * 0.25f;
+        _whistleFreq = 420 + apparent * 14;
+        _rainAmp = (float)w.Rain * 0.5f;
+        _indoor = ShipLayout.IsIndoors(_player.GlobalPosition) ? 1 : 0;
+
+        Fill();
+    }
+
+    private void Fill()
+    {
+        int frames = _playback.GetFramesAvailable();
+        float dt = 1f / MixRate;
+        float ease = 1 - Mathf.Exp(-dt / 0.25f);
+        float doorEase = 1 - Mathf.Exp(-dt / 0.12f); // stepping through a door is quick
+        for (int i = 0; i < frames; i++)
+        {
+            _sWindAmp += (_windAmp - _sWindAmp) * ease;
+            _sWindCut += (_windCut - _sWindCut) * ease;
+            _sWhistleAmp += (_whistleAmp - _sWhistleAmp) * ease;
+            _sWhistleFreq += (_whistleFreq - _sWhistleFreq) * ease;
+            _sRainAmp += (_rainAmp - _sRainAmp) * ease;
+            _sIndoor += (_indoor - _sIndoor) * doorEase;
+
+            float aWind = 1 - Mathf.Exp(-Mathf.Tau * _sWindCut / MixRate);
+            float windGain = Mathf.Sqrt(MixRate / (2 * _sWindCut)) * 0.35f; // low-passed noise is quiet: make up the level
+            float fSvf = 2 * Mathf.Sin(Mathf.Pi * _sWhistleFreq / MixRate);
+            float aRain = 1 - Mathf.Exp(-Mathf.Tau * 2500 / MixRate);
+            float aIndoor = 1 - Mathf.Exp(-Mathf.Tau * 280 / MixRate);
+
+            float thunder = ThunderSample(dt);
+            var frame = _frame;
+            for (int c = 0; c < 2; c++)
+            {
+                float n = Noise();
+                // Wind: two one-pole low-passes.
+                _lp1[c] += aWind * (n - _lp1[c]);
+                _lp2[c] += aWind * (_lp1[c] - _lp2[c]);
+                float windSound = _lp2[c] * windGain * _sWindAmp;
+                // Whistle: a resonant band-pass (state-variable filter), q ≈ 1/12.
+                float high = n - _svfLow[c] - 0.08f * _svfBand[c];
+                _svfBand[c] += fSvf * high;
+                _svfLow[c] += fSvf * _svfBand[c];
+                windSound += _svfBand[c] * 0.08f * _sWhistleAmp;
+
+                // Rain: high-passed hiss plus single drops (short decaying clicks).
+                _rainLp[c] += aRain * (n - _rainLp[c]);
+                float hiss = (n - _rainLp[c]) * 0.25f;
+                if (Noise01() < _sRainAmp * 0.012f) _click[c] = (Noise01() * 0.8f + 0.2f) * (Noise01() < 0.5f ? 1 : -1);
+                _click[c] *= 0.86f;
+                float rainSound = (hiss + _click[c] * 0.5f) * _sRainAmp;
+
+                // Indoors: through a steel wall and double glazing, only the low end gets in.
+                float outside = windSound + rainSound + thunder;
+                _indoorLp1[c] += aIndoor * (outside - _indoorLp1[c]);
+                _indoorLp2[c] += aIndoor * (_indoorLp1[c] - _indoorLp2[c]);
+                float inside = _indoorLp2[c] * 0.55f + rainSound * 0.06f; // a little patter on the glass
+                frame[c] = Mathf.Tanh(Mathf.Lerp(outside, inside, _sIndoor) * 0.9f);
+            }
+            _playback.PushFrame(new Vector2(frame[0], frame[1]));
+        }
+    }
+
+    private float ThunderSample(float dt)
+    {
+        float sum = 0;
+        for (int i = _rumbles.Count - 1; i >= 0; i--)
+        {
+            var r = _rumbles[i];
+            if (r.Delay > 0) { r.Delay -= dt; continue; }
+            r.Age += dt;
+            if (r.Age > r.Length) { _rumbles.RemoveAt(i); continue; }
+            // Brown noise for the rumble, a slowly wandering level for the "rolling".
+            r.Brown = Mathf.Clamp(r.Brown * 0.998f + Noise() * 0.06f, -1, 1);
+            r.SlowTimer -= dt;
+            if (r.SlowTimer <= 0) { r.SlowTimer = 0.15 + Noise01() * 0.5; r.SlowTarget = 0.3f + 0.7f * Noise01(); }
+            r.Slow += (r.SlowTarget - r.Slow) * 0.0008f;
+            float t = (float)r.Age;
+            float env = (1 - Mathf.Exp(-t / 0.08f)) * Mathf.Exp(-t / (float)(r.Length * 0.35));
+            float rumble = r.Brown * env * r.Slow * 1.8f;
+            float crack = r.Crack * Noise() * Mathf.Exp(-t / 0.05f) * 0.9f;
+            sum += (rumble + crack) * r.Loudness;
+        }
+        return sum;
+    }
+
+    // xorshift32: cheap noise in the audio loop.
+    private float Noise() => Noise01() * 2 - 1;
+
+    private float Noise01()
+    {
+        _noise ^= _noise << 13;
+        _noise ^= _noise >> 17;
+        _noise ^= _noise << 5;
+        return (_noise & 0xFFFFFF) / (float)0xFFFFFF;
+    }
+}

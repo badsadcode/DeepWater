@@ -52,7 +52,8 @@ public partial class InstrumentScreen : Node3D, IInteractable
         {
             AlbedoColor = new Color(0.01f, 0.01f, 0.012f),
             Roughness = 0.12f,               // glossy glass: the sky and the windows reflect in it…
-            SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled, // …but no hot-spot glare from the bridge lamps
+            SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled, // …but no hot-spot glare from the bridge lamps,
+            MetallicSpecular = 0.15f,        // and anti-glare coating: a bright overcast sky mustn't grey out the picture
             EmissionEnabled = true,
             EmissionTexture = _viewport.GetTexture(),
             Emission = Colors.White,

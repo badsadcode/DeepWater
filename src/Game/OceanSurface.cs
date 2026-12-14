@@ -59,6 +59,15 @@ public partial class OceanSurface : Node3D
             _waves[i] = new Vector4((float)de, (float)dn, (float)w.WaveNumber, (float)w.Amplitude);
             _extra[i] = new Vector4((float)sea.PhaseAt(i, s.East, s.North, t), (float)w.Steepness, 0, 0);
         }
+        var weather = _ship.WeatherNow;
+        float whitecaps = Mathf.Clamp(((float)weather.WindSpeed - 5.5f) / 12f, 0, 1); // from force 4, all-out by force 8
+        var offset = new Vector2((float)(s.East % 4096), (float)(s.North % 4096));
+        foreach (var m in new[] { _near, _far })
+        {
+            m.SetShaderParameter("whitecaps", whitecaps);
+            m.SetShaderParameter("rain", (float)weather.Rain);
+            m.SetShaderParameter("sea_offset", offset);
+        }
         _near.SetShaderParameter("wave_count", n);
         _near.SetShaderParameter("waves", _waves);
         _near.SetShaderParameter("wave_extra", _extra);

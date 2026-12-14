@@ -20,11 +20,17 @@ Where the crew and the cat come from: [`docs/ASSETS.md`](docs/ASSETS.md)
 | **03:47, night palette** | **"Chunky" picture mode (F7): corrugated, dithered, proud of it** |
 | ![Bridge at night](docs/screens/bridge_night.webp) | ![Chunky deck](docs/screens/deck_chunky.webp) |
 
+| **Gale 8 from the wing: whitecaps, overcast, rain** | **Rain on the walkway, deck going dark with wet** |
+|---|---|
+| ![Gale](docs/screens/wx_gale.webp) | ![Rain on deck](docs/screens/wx_rain_deck.webp) |
+| **Fog: the world ends at the glass** | **Rain clutter on the radar** |
+| ![Fog](docs/screens/wx_fog_bridge.webp) | ![Radar rain](docs/screens/wx_radar_rain.webp) |
+
 *(Greybox. Rendered headless with Godot's software OpenGL fallback; the real renderer looks better.)*
 
 ## What's here (first playable)
 
-You start on the bridge at 03:47 on 9 March, in the Western Approaches, on autopilot for New York,
+You start on the bridge at 03:47 on 9 March, in the Western Approaches, in the rain, on autopilot for New York,
 with 2,500-odd boxes on deck, a crew of five and **Haddock**, the ship's cat.
 
 - **A 300 m greybox container ship**: hull, accommodation block, an eight-deck external stair tower,
@@ -48,6 +54,13 @@ with 2,500-odd boxes on deck, a crew of five and **Haddock**, the ship's cat.
   horizon. Close-quarters situations sound the CPA alarm and drop time compression.
 - **"Modernized PS1" picture**: modern lighting and PBR at ~360 lines with 15-bit dithered colour,
   point-sampled procedural textures (corrugated boxes, rust streaks, deck plating). F7 cycles modes.
+- **Weather**: a whole voyage's worth of fronts, showers, gales, thunderstorms and fog, rolling in and
+  out on their own schedule. Wind-driven rain that never falls indoors, rain beading and running down the
+  bridge windows, wet decks going glossy, whitecaps, clouds drifting downwind, lightning flickering
+  inside distant clouds, fog that swallows the bow. Synthesised wind, rain and thunder, muffled once
+  you're indoors. The sea builds with the wind and swings round slowly when it shifts.
+- **The shipping forecast**, four times a day at the BBC's times, for the sea area you're in:
+  *"Plymouth: West 4 to 6. Rain, then fair, then rain. Moderate, occasionally poor. Rough."*
 - **The horn.** Hold **H**. Also press **J**. PITIPEWPEW WIW WIW.
 - **Save anywhere** (F5/F9), down to where you were standing on the deck.
 - **NPCs from the studio generators**: crew from **BadCharacters** (a `.badfaction.json` merchant-navy crew),
@@ -68,6 +81,7 @@ with 2,500-odd boxes on deck, a crew of five and **Haddock**, the ship's cat.
 | Horizon comfort (0 / 50 / 100 % level horizon) | F6 |
 | Picture: Off / Crisp / PS1 / Chunky | F7 |
 | Full text readout (debug) | F2 |
+| Hold one kind of weather (testing) | F8 |
 | Mouse / help | Esc · F1 |
 
 ## Running it
@@ -94,16 +108,17 @@ godot --path . -- --shot=bridge.png --view=wing --time=03:47 --frames=90
 ```
 
 Views: `bridge`, `helm`, `wing`, `deck`, `bow`, `stern`, `aft`, `haddock`.
-Also `--examine=radar|ecdis|conning|ais|load` (lean in to a screen), `--retro=off|crisp|ps1|chunky`, `--size=1280x720`.
+Also `--examine=radar|ecdis|conning|ais|load` (lean in to a screen), `--retro=off|crisp|ps1|chunky`, `--size=1280x720`,
+`--weather=fair|cloudy|rain|showers|gale|thunder|fog`.
 
 ## Layout
 
 ```
-src/Sim/      pure C# simulation: ship dynamics, waves, hull motion, cargo, hydrostatics, traffic, geo, clock, saves (no Godot)
-src/Game/     Godot nodes: ship controller, world anchor, ship builder, ocean, sky, traffic, player, crew, Haddock, HUD, horn, retro view
+src/Sim/      pure C# simulation: ship dynamics, waves and sea state, weather and forecasts, hull motion, cargo, hydrostatics, traffic, geo, clock, saves (no Godot)
+src/Game/     Godot nodes: ship controller, world anchor, ship builder, ocean, sky, rain, weather audio, traffic, player, crew, Haddock, HUD, horn, retro view
 src/Game/Instruments/  the bridge screens: radar, ECDIS, conning, AIS, load/stability, pixel font
-shaders/      ocean.gdshader, sky.gdshader, retro_dither.gdshader
-tests/        xUnit tests for src/Sim (39 of them, run headless)
+shaders/      ocean, sky (clouds, lightning), rain drops, window glass (rain on it), retro dither
+tests/        xUnit tests for src/Sim (62 of them, run headless)
 tools/assets/ generate.sh + the crew faction file: regenerates NPC GLBs from BadCharacters / BadZoo
 assets/generated/  the generated GLBs (+ recipes), committed so the game opens without Node.js
 docs/         design brief, architecture, asset pipeline

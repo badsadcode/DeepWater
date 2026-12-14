@@ -20,7 +20,7 @@ public partial class BridgeHud : CanvasLayer
         "WASD walk · Shift sprint · Space jump · E use / read a screen · RMB zoom · H horn · J ???\n" +
         "At the helm: A/D wheel (or autopilot ±1°) · W/S telegraph · Space midships · P autopilot · Z/X bow thruster\n" +
         "Reading a screen: mouse wheel range/zoom · E or Esc step back\n" +
-        "[ / ] time compression · F5 save · F9 load · F6 horizon comfort · F7 picture · F2 readout · Esc mouse · F1 hide help";
+        "[ / ] time compression · F5 save · F9 load · F6 horizon comfort · F7 picture · F8 weather (test) · F2 readout · Esc mouse · F1 hide help";
 
     public void Bind(ShipController ship, PlayerController player)
     {
@@ -42,8 +42,12 @@ public partial class BridgeHud : CanvasLayer
 
         _prompt.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
         _prompt.Position += new Vector2(0, 60);
-        _toast.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop);
-        _toast.Position += new Vector2(0, 90);
+        // Centred, 900 px wide, wrapping: a shipping forecast is a paragraph.
+        _toast.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _toast.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
+        _toast.OffsetLeft = -450;
+        _toast.OffsetRight = 450;
+        _toast.OffsetTop = 90;
         _help.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomLeft);
         _help.Position += new Vector2(16, -100);
         _help.GrowVertical = Control.GrowDirection.Begin;
@@ -62,7 +66,7 @@ public partial class BridgeHud : CanvasLayer
     private void Toast(string message)
     {
         _toast.Text = message;
-        _toastTimer = 5;
+        _toastTimer = 4 + message.Length / 18f; // long enough to read a shipping forecast
     }
 
     public override void _Process(double delta)
@@ -99,7 +103,10 @@ public partial class BridgeHud : CanvasLayer
             $"WIND {Deg(wind.From):000}° {wind.Speed * SeaFrame.KnotsPerMetrePerSecond:0} kn   SEA Hs {_ship.Waves.SignificantHeight:0.0} m   ROLL {SeaFrame.Deg(_ship.Motion.Roll):+0.0;-0.0}°  PITCH {SeaFrame.Deg(_ship.Motion.Pitch):+0.0;-0.0}°\n" +
             $"DRAFT {c.MeanDraft:0.0} m   TRIM {Math.Abs(c.Trim):0.00} m {(c.Trim >= 0 ? "by stern" : "by head")}   GM {c.GM:0.00} m   ROLL PERIOD {c.RollPeriod:0} s\n" +
             $"NEXT WP {Geo.DistanceNm(pos, next):0.0} nm  brg {Deg(Geo.InitialCourse(pos, next)):000}°   " +
-            $"{_ship.Cargo.Count} boxes aboard" +
+            $"{_ship.Cargo.Count} boxes aboard\n" +
+            $"WEATHER {_ship.Weather.KindAt(_ship.Clock.Now)}{(_ship.WeatherOverride is null ? "" : " (held)")}   " +
+            $"{Forecast.Compass(_ship.WeatherNow.WindFrom)} {_ship.WeatherNow.Beaufort}   cloud {_ship.WeatherNow.Cloud * 100:0}%   " +
+            $"rain {_ship.WeatherNow.Rain * 100:0}%   vis {_ship.WeatherNow.Visibility / SeaFrame.MetresPerNauticalMile:0.0} nm   wet {_ship.Wetness * 100:0}%" +
             (_player.AtHelm ? "\n— AT THE HELM —" : "");
     }
 

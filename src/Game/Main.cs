@@ -16,12 +16,14 @@ namespace DeepWater.Game;
 ///   │   └─ World (SubViewport)
 ///   │       └─ Scene
 ///   │           ├─ WorldEnvironment
+///   │           ├─ Rain                   falling streaks around the camera (not indoors)
 ///   │           ├─ World (WorldAnchor)    inverse ship pose: sea, sky lights, traffic, everything not aboard
 ///   │           │   ├─ SkyAndSun, Ocean, Traffic
 ///   │           └─ Ship (ShipBuilder)     static, at the origin: hull, house, bridge, cargo
 ///   │               ├─ HelmStation, Horn, Instruments (5 screens)
 ///   │               ├─ crew…, Haddock
 ///   │               └─ Player
+///   ├─ WeatherAudio               wind, rain, thunder (muffled indoors)
 ///   ├─ Hud
 ///   ├─ SaveSystem
 ///   └─ DevShots
@@ -58,6 +60,7 @@ public partial class Main : Node
 
         var model = new ShipBuilder();
         scene.AddChild(model);
+        _model = model;
         model.BuildCargo(ship.Cargo);
         model.AddChild(new HelmStation { Name = "Helm" });
         model.AddChild(new ShipHorn());
@@ -88,6 +91,13 @@ public partial class Main : Node
             new[] { new Vector3(-5, deck, 139) }, 0,
             "Fish on Friday. If someone catches one.", "Haddock gets the scraps. Haddock is not a fish, before you ask."));
 
+        var rain = new RainView();
+        rain.Bind(ship, sky);
+        scene.AddChild(rain);
+        var weatherAudio = new WeatherAudio();
+        weatherAudio.Bind(ship, player, sky);
+        AddChild(weatherAudio);
+
         var haddock = new Haddock();
         haddock.Bind(player);
         model.AddChild(haddock);
@@ -107,12 +117,22 @@ public partial class Main : Node
         var c = ship.Condition;
         GD.Print($"Deep Water: {Geo.Ports[ship.Route.From].Name} → {Geo.Ports[ship.Route.To].Name}, {ship.Route.DistanceNm:0} nm. " +
                  $"{ship.Cargo.Count} boxes, draft {c.MeanDraft:0.0} m, GM {c.GM:0.00} m, roll period {c.RollPeriod:0} s. Haddock is aboard.");
+        var wx = ship.WeatherNow;
+        GD.Print($"Weather (seed {ship.SeaSeed}): {ship.Weather.KindAt(ship.Clock.Now)}, {Forecast.Compass(wx.WindFrom)} force {wx.Beaufort}, " +
+                 $"rain {wx.Rain:0.00}, visibility {wx.Visibility / SeaFrame.MetresPerNauticalMile:0.0} nm, Hs {ship.Waves.SignificantHeight:0.0} m. " +
+                 $"Forecast: {ship.LastForecast}");
 
         _player = player;
+        _ship = ship;
     }
 
     private PlayerController _player = null!;
     private RetroView _retro = null!;
+    private ShipController _ship = null!;
+    private ShipBuilder _model = null!;
+
+    private static readonly WeatherKind?[] WeatherCycle =
+        { null, WeatherKind.Fair, WeatherKind.Cloudy, WeatherKind.Rain, WeatherKind.Showers, WeatherKind.Gale, WeatherKind.Thunder, WeatherKind.Fog };
 
     public override void _UnhandledInput(InputEvent e) => _player.HandleInput(e);
 
@@ -124,7 +144,14 @@ public partial class Main : Node
             Notifications.Post($"Horizon comfort: {_player.HorizonLock * 100:0}% (0 = horizon moves, 100 = horizon level)");
         }
         if (Input.IsActionJustPressed(Controls.RetroCycle)) _retro.Cycle();
-        if (Input.IsActionJustPressed(Controls.TimeFaster)) GetNode<ShipController>("ShipController").Clock.Faster();
-        if (Input.IsActionJustPressed(Controls.TimeSlower)) GetNode<ShipController>("ShipController").Clock.Slower();
+        if (Input.IsActionJustPressed(Controls.WeatherCycle))
+        {
+            int i = Array.IndexOf(WeatherCycle, _ship.WeatherOverride);
+            _ship.WeatherOverride = WeatherCycle[(i + 1) % WeatherCycle.Length];
+            Notifications.Post(_ship.WeatherOverride is { } k ? $"Weather held: {k} (F8 to change, test only)" : "Weather: following the forecast");
+        }
+        _model.SetWeather((float)_ship.Wetness, (float)_ship.WeatherNow.Rain);
+        if (Input.IsActionJustPressed(Controls.TimeFaster)) _ship.Clock.Faster();
+        if (Input.IsActionJustPressed(Controls.TimeSlower)) _ship.Clock.Slower();
     }
 }

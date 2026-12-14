@@ -16,7 +16,7 @@ public static class Controls
     public const string ThrusterPort = "thruster_port", ThrusterStarboard = "thruster_starboard";
     public const string QuickSave = "quick_save", QuickLoad = "quick_load";
     public const string ComfortCycle = "comfort_cycle", Help = "toggle_help", ReleaseMouse = "release_mouse";
-    public const string Zoom = "zoom", DebugReadout = "debug_readout", RetroCycle = "retro_cycle";
+    public const string Zoom = "zoom", DebugReadout = "debug_readout", RetroCycle = "retro_cycle", WeatherCycle = "weather_cycle";
 
     public static void Register()
     {
@@ -29,7 +29,7 @@ public static class Controls
         Add(ThrusterPort, Key.Z); Add(ThrusterStarboard, Key.X);
         Add(QuickSave, Key.F5); Add(QuickLoad, Key.F9);
         Add(ComfortCycle, Key.F6); Add(Help, Key.F1); Add(ReleaseMouse, Key.Escape);
-        Add(DebugReadout, Key.F2); Add(RetroCycle, Key.F7);
+        Add(DebugReadout, Key.F2); Add(RetroCycle, Key.F7); Add(WeatherCycle, Key.F8);
         AddMouse(Zoom, MouseButton.Right);
     }
 

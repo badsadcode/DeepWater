@@ -12,6 +12,34 @@ namespace DeepWater.Game;
 public partial class ShipBuilder : Node3D
 {
     private readonly Dictionary<string, StandardMaterial3D> _materials = new();
+
+    /// <summary>Bridge windows: a shader with rain on the glass (see shaders/window_glass.gdshader).</summary>
+    private readonly ShaderMaterial _windowGlass = new() { Shader = GD.Load<Shader>("res://shaders/window_glass.gdshader") };
+
+    /// <summary>Exterior surfaces that get darker and glossier in the rain, with their dry colour and roughness.</summary>
+    private static readonly string[] Exterior = { "deck", "hatch", "containers", "hull", "house", "rail", "stair", "grating", "bollard", "fitting", "lifeboat", "funnel" };
+    private readonly Dictionary<StandardMaterial3D, (Color Albedo, float Roughness)> _dry = new();
+    private float _appliedWetness = -1;
+
+    /// <summary>
+    /// Rain on the ship: wet steel goes darker and shinier (roughness drops a lot, colour a little),
+    /// and the bridge windows bead up. Cheap: it only touches materials when wetness changes.
+    /// </summary>
+    public void SetWeather(float wetness, float rain)
+    {
+        _windowGlass.SetShaderParameter("wetness", wetness);
+        _windowGlass.SetShaderParameter("rain", rain);
+        if (Mathf.Abs(wetness - _appliedWetness) < 0.01f) return;
+        _appliedWetness = wetness;
+        foreach (var name in Exterior)
+        {
+            if (!_materials.TryGetValue(name, out var m)) continue;
+            if (!_dry.TryGetValue(m, out var dry)) _dry[m] = dry = (m.AlbedoColor, m.Roughness);
+            m.AlbedoColor = dry.Albedo.Darkened(0.22f * wetness) with { A = dry.Albedo.A };
+            // Wet paint goes glossy, not mirror-like: a mirror plus corrugation normals reads as white stripes.
+            m.Roughness = Mathf.Lerp(dry.Roughness, Mathf.Max(dry.Roughness * 0.55f, 0.32f), wetness);
+        }
+    }
     private Node3D _cargoRoot = null!;
 
     public override void _Ready()
@@ -272,7 +300,7 @@ public partial class ShipBuilder : Node3D
         float floor = ShipLayout.BridgeDeck, h = ShipLayout.BridgeRoomHeight;
         float front = ShipLayout.HouseFront, back = ShipLayout.BridgeRoomBack, half = ShipLayout.HouseHalfWidth;
         var white = Mat("house", Colors.White);
-        var glass = Mat("bridgeGlass", new Color(0.55f, 0.7f, 0.8f), 0.05f, 0, alpha: 0.18f);
+        var glass = _windowGlass;
         const float sill = 1.0f;
 
         // Front: bulkhead to the sill, glass above. Glass collides: nobody falls out of the bridge.

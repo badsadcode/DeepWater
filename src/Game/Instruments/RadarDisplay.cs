@@ -58,6 +58,37 @@ public partial class RadarDisplay : InstrumentDisplay
             DrawRect(new Rect2(Polar(_centre, b, d), Vector2.One), Fade(P.Echo, Glow(b) * 0.7f));
         }
 
+        // Rain clutter: soft speckled patches where the showers are. They sit on a 4 km grid in the
+        // sea frame, drift downwind, and you sail through them.
+        double rainNow = Ship.WeatherNow.Rain;
+        if (rainNow > 0.05)
+        {
+            const double cell = 4000;
+            var (we, wn) = SeaFrame.HeadingVector(Ship.WeatherNow.WindFrom + Math.PI);
+            double drift = Ship.WeatherNow.WindSpeed * 0.8 * Ship.Clock.Seconds % 1e7;
+            double ox = s.East - we * drift, oy = s.North - wn * drift; // grid moves with the wind
+            int reach = (int)Math.Ceiling(range / cell) + 1;
+            int gx0 = (int)Math.Floor(ox / cell), gy0 = (int)Math.Floor(oy / cell);
+            var speckle = new SeededRandom((ulong)(RealTime / SweepPeriod) * 104729 + 7);
+            for (int gx = gx0 - reach; gx <= gx0 + reach; gx++)
+            for (int gy = gy0 - reach; gy <= gy0 + reach; gy++)
+            {
+                var h = new SeededRandom((ulong)(gx * 73856093L ^ gy * 19349663L) ^ Ship.SeaSeed);
+                if (h.NextDouble() > rainNow * 0.7) continue;
+                double cx = (gx + h.NextDouble()) * cell - ox, cy = (gy + h.NextDouble()) * cell - oy; // relative to us
+                double radius = h.Range(900.0, 2200.0);
+                int dots = (int)(radius * radius / range / range * 9000 * rainNow);
+                for (int i = 0; i < Math.Min(dots, 400); i++)
+                {
+                    double a = speckle.Range(0, 2 * Math.PI), r = Math.Sqrt(speckle.NextDouble()) * radius;
+                    double e = cx + Math.Sin(a) * r, n = cy + Math.Cos(a) * r;
+                    if (e * e + n * n > range * range) continue;
+                    var p = _centre + new Vector2((float)e, (float)-n) * k;
+                    DrawRect(new Rect2(p, Vector2.One), Fade(P.Echo, Glow(Math.Atan2(e, n)) * 0.45f));
+                }
+            }
+        }
+
         // Rings and bearing scale.
         for (int i = 1; i <= 4; i++) DrawArc(_centre, R * i / 4, 0, Mathf.Tau, 72, Fade(P.Dim, 0.8f), 1);
         for (int deg = 0; deg < 360; deg += 10)
@@ -111,6 +142,7 @@ public partial class RadarDisplay : InstrumentDisplay
         Row("SOG", $"{s.SpeedOverGround * SeaFrame.KnotsPerMetrePerSecond:0.0} KN");
         Row("MODE", "N UP RM");
         Row("VECTOR", $"T {VectorMinutes:0} MIN");
+        if (Ship.WeatherNow.Rain > 0.05) Row("RAIN", $"{Ship.WeatherNow.Rain * 100:0}%", P.Accent);
         if (closest is not null)
         {
             Text(x, y, "CLOSEST CPA", 9, P.Dim);

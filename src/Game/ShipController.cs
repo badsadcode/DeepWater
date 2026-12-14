@@ -16,7 +16,7 @@ public partial class ShipController : Node
     public VoyageClock Clock { get; private set; } = null!;
     public CargoPlan Cargo { get; private set; } = null!;
     public FloatingCondition Condition { get; private set; }
-    public WaveField Waves { get; private set; } = WaveField.Calm;
+    public WaveField Waves => Sea.Waves;
     public Route Route { get; private set; } = Geo.Routes[1];
     public IReadOnlyList<string> Itinerary => new[] { Route.From, Route.To };
 
@@ -31,6 +31,50 @@ public partial class ShipController : Node
     public Transform3D Pose { get; private set; } = Transform3D.Identity;
 
     public event Action? CargoChanged;
+
+    // ---- weather
+
+    /// <summary>The voyage's weather, a deterministic function of <see cref="SeaSeed"/> and the clock.</summary>
+    public WeatherTimeline Weather { get; private set; } = new(1947);
+
+    /// <summary>The weather right now (mean wind; <see cref="ShipDynamics.Wind"/> carries the gusts).</summary>
+    public WeatherState WeatherNow { get; private set; }
+
+    /// <summary>The waves: they lag the wind, and swing round slowly when it shifts.</summary>
+    public SeaState Sea { get; private set; } = null!;
+
+    /// <summary>Debug/testing: hold one kind of weather instead of the timeline (F8 cycles). Not saved.</summary>
+    public WeatherKind? WeatherOverride
+    {
+        get => _override;
+        set
+        {
+            _override = value;
+            WeatherNow = CurrentWeather();
+            Sea.Reset(WeatherNow); // jump straight to the developed sea: it's a test switch, not weather
+        }
+    }
+    private WeatherKind? _override;
+
+    /// <summary>How wet the decks are, 0..1. Rain wets them in minutes; they dry in about half an hour.</summary>
+    public double Wetness { get; private set; }
+
+    /// <summary>The latest shipping forecast (text) and when it was broadcast.</summary>
+    public string LastForecast { get; private set; } = "";
+    public DateTime LastForecastTime { get; private set; }
+    private DateTime _nextForecast;
+    private bool _restricted;
+
+    /// <summary>A seed whose weather opens the game the way the design brief does: 03:47, rain, a fresh breeze.</summary>
+    public static ulong OpeningSeed(DateTime start)
+    {
+        for (ulong seed = 1947; seed < 1947 + 500; seed++)
+        {
+            var w = new WeatherTimeline(seed).At(start);
+            if (w.Rain > 0.45 && w.WindSpeed is > 10 and < 17 && w.Thunder < 0.1) return seed;
+        }
+        return 1947;
+    }
 
     /// <summary>Other shipping within radar range.</summary>
     public TrafficSim Traffic { get; private set; } = new(1);
@@ -78,7 +122,7 @@ public partial class ShipController : Node
                 AutopilotOn = true, AutopilotHeading = course,
             },
         };
-        SetWeather(new Wind(SeaFrame.Rad(245), 11), SeaSeed);
+        StartWeather(OpeningSeed(start));
         StartTraffic();
         RefreshCondition();
     }
@@ -92,11 +136,68 @@ public partial class ShipController : Node
         _track.Clear();
     }
 
-    public void SetWeather(Wind wind, ulong seed)
+    /// <summary>Weather and sea for this seed at the current clock time. The sea starts fully developed.</summary>
+    public void StartWeather(ulong seed)
     {
         SeaSeed = seed;
-        Dynamics.Wind = wind;
-        Waves = WaveField.ForWind(wind.Speed, wind.From, seed);
+        Weather = new WeatherTimeline(seed);
+        WeatherNow = CurrentWeather();
+        Sea = new SeaState(seed, WeatherNow);
+        Dynamics.Wind = new Wind(WeatherNow.WindFrom, WeatherNow.WindSpeed);
+        Wetness = WeatherNow.Rain > 0.1 ? 1 : 0;
+        _restricted = WeatherNow.RestrictedVisibility;
+        _nextForecast = NextBroadcast(Clock.Now);
+        LastForecast = Forecast.For(Weather, Position, Clock.Now);
+        LastForecastTime = Clock.Now;
+    }
+
+    private WeatherState CurrentWeather()
+    {
+        var w = Weather.At(Clock.Now);
+        return _override is { } kind ? WeatherTimeline.Typical(kind, w.WindFrom) : w;
+    }
+
+    /// <summary>Wind, sea, wet decks, the visibility alarm and the forecast. Sim time, so it all speeds up with compression.</summary>
+    private void StepWeather(double sim)
+    {
+        WeatherNow = CurrentWeather();
+        Sea.Step(sim, WeatherNow);
+        double gust = Weather.Gust(Clock.Seconds, WeatherNow.WindSpeed);
+        Dynamics.Wind = new Wind(WeatherNow.WindFrom, WeatherNow.WindSpeed * gust);
+
+        Wetness = WeatherNow.Rain > 0.05
+            ? Math.Min(1, Wetness + sim * WeatherNow.Rain / 90)
+            : Math.Max(0, Wetness - sim / 1800);
+
+        if (WeatherNow.RestrictedVisibility != _restricted)
+        {
+            _restricted = WeatherNow.RestrictedVisibility;
+            if (_restricted)
+            {
+                Clock.DropToNormal($"Restricted visibility, {WeatherNow.Visibility / SeaFrame.MetresPerNauticalMile:0.0} nm");
+                Notifications.Post("Restricted visibility: safe speed, radar watch, and one prolonged blast at least every 2 minutes (hold H).");
+            }
+            else Notifications.Post("Visibility improving.");
+        }
+
+        if (Clock.Now >= _nextForecast)
+        {
+            LastForecast = Forecast.For(Weather, Position, _nextForecast);
+            LastForecastTime = _nextForecast;
+            _nextForecast = NextBroadcast(Clock.Now);
+            Notifications.Post($"Shipping forecast, {LastForecastTime:HH:mm}. {LastForecast}");
+        }
+    }
+
+    private static DateTime NextBroadcast(DateTime now)
+    {
+        for (int day = 0; day < 2; day++)
+            foreach (var t in Forecast.Broadcasts)
+            {
+                var at = now.Date.AddDays(day) + t;
+                if (at > now) return at;
+            }
+        return now.AddHours(6);
     }
 
     /// <summary>Call after any container moves: draft, trim, GM, roll period and windage follow the cargo.</summary>
@@ -111,6 +212,7 @@ public partial class ShipController : Node
     public override void _Process(double delta)
     {
         double sim = Clock.Advance(delta);
+        StepWeather(sim);
         Dynamics.Step(sim);
         Traffic.Step(sim, State);
         WatchTraffic();
@@ -162,7 +264,8 @@ public partial class ShipController : Node
         Clock.Restore(save.ShipTime, save.TimeRate);
         Dynamics.State = save.Ship;
         Cargo = save.Cargo.ToPlan();
-        SetWeather(new Wind(save.WindFrom, save.WindSpeed), save.SeaSeed);
+        _override = null;
+        StartWeather(save.SeaSeed); // weather is a function of seed and time: nothing else to restore
         StartTraffic(); // traffic isn't saved: a fresh set of ships is generated around wherever you are
         RefreshCondition();
     }
@@ -176,8 +279,8 @@ public partial class ShipController : Node
         Ship = State.Clone(),
         Player = player,
         Cargo = CargoSave.From(Cargo),
-        WindFrom = Dynamics.Wind.From,
-        WindSpeed = Dynamics.Wind.Speed,
+        WindFrom = WeatherNow.WindFrom,   // informational: the weather is recomputed from the seed on load
+        WindSpeed = WeatherNow.WindSpeed,
         SeaSeed = SeaSeed,
     };
 }
